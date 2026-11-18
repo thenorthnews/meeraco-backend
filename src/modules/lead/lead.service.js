@@ -68,6 +68,7 @@ export const formatLeadResponse = (l, extra = {}) => {
     branchId,
     branch,
     lossReason: l.lossReason || null,
+    customerId: l.customerId ? (l.customerId._id || l.customerId).toString() : null,
     quotationStatus: l.quotationStatus || 'None',
     quotationNumber: l.quotationNumber || null,
     quotationId: l.quotationId ? l.quotationId.toString() : null,
