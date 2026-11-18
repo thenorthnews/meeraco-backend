@@ -74,6 +74,7 @@ export const formatAuthUser = (user, isSuperAdmin = false) => {
   const userId = (user._id || user.id).toString();
 
   return {
+    _id: userId,
     id: userId,
     name: user.name || '',
     email: user.email || '',

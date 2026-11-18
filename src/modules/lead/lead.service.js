@@ -41,6 +41,7 @@ export const formatLeadResponse = (l, extra = {}) => {
   const branch = l.branch || l.branchName || l.branchId?.name || '—';
 
   return {
+    _id: id,
     id,
     leadNumber: l.leadNumber || '',
     name: l.name || l.contactName || 'Unnamed Contact',
