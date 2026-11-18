@@ -17,7 +17,7 @@ const handleAuthError = (res, error, defaultMsg) => {
  */
 export const sendOtp = async (req, res) => {
   try {
-    const mobile = req.body?.mobile || req.body?.phone || req.body?.phoneNumber;
+    const mobile = req.body?.mobile;
     const result = await authService.sendPhoneOtp(mobile);
     return ok(res, "OTP sent successfully", result);
   } catch (error) {
@@ -32,7 +32,7 @@ export const resendOtp = sendOtp;
  */
 export const verifyOtp = async (req, res) => {
   try {
-    const mobile = req.body?.mobile || req.body?.phone || req.body?.phoneNumber;
+    const mobile = req.body?.mobile;
     const otp = req.body?.otp;
     const result = await authService.verifyPhoneOtp(mobile, otp);
     return ok(res, 'Login successful', result);

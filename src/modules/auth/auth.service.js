@@ -243,6 +243,12 @@ export const verifyPhoneOtp = async (rawPhone, otp) => {
   const cleanPhone = cleanPhoneNumber(rawPhone);
   const cleanOtp = String(otp || '').trim();
 
+  if (!cleanPhone || cleanPhone.length !== 10) {
+    const error = new Error('Please enter a valid 10-digit mobile number');
+    error.statusCode = 400;
+    throw error;
+  }
+
   if (!cleanOtp || cleanOtp.length !== 6) {
     const error = new Error('Please enter a valid 6-digit OTP');
     error.statusCode = 400;
