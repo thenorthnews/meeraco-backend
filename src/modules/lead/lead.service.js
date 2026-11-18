@@ -241,7 +241,6 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
   ]);
 
   const items = rawItems.map(a => ({
-    id: a._id.toString(),
     _id: a._id.toString(),
     type: a.type,
     title: a.title,

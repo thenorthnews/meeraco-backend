@@ -65,7 +65,7 @@ export const formatAuthUser = (user, isSuperAdmin = false) => {
 
   const branchData = user.branchId && typeof user.branchId === 'object' && (user.branchId._id || user.branchId.id)
     ? {
-        id: (user.branchId._id || user.branchId.id).toString(),
+        _id: (user.branchId._id || user.branchId.id).toString(),
         name: user.branchId.name || '',
         code: user.branchId.code || ''
       }

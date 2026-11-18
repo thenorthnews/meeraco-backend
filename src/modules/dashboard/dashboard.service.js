@@ -91,7 +91,6 @@ export const fetchDashboardData = async ({ period = 'year', branchId, user }) =>
     const brId = l.branchId?._id?.toString() || (l.branchId ? l.branchId.toString() : '');
 
     return {
-      id: l._id.toString(),
       _id: l._id.toString(),
       leadNumber: l.leadNumber,
       name: l.name || l.contactPerson || 'Unnamed',
@@ -119,12 +118,11 @@ export const fetchDashboardData = async ({ period = 'year', branchId, user }) =>
     };
   });
 
-  const leadIdSet = new Set(leads.map(l => l.id));
+  const leadIdSet = new Set(leads.map(l => l._id));
   const quotes = rawQuotes.filter(q => {
     const qLeadId = q.leadId?.toString();
     return qLeadId && leadIdSet.has(qLeadId);
   }).map(q => ({
-    id: q._id.toString(),
     _id: q._id.toString(),
     quoteNumber: q.quoteNumber,
     leadId: q.leadId?.toString(),
@@ -343,13 +341,12 @@ export const fetchDashboardData = async ({ period = 'year', branchId, user }) =>
     monthlyTrend,
     quotationStats,
     branches: rawBranches.map(b => ({
-      id: b._id.toString(),
       _id: b._id.toString(),
       name: b.name,
       code: b.code
     })),
     recentActivities: recentActivities.map(a => ({
-      id: a._id.toString(),
+      _id: a._id.toString(),
       leadId: a.leadId?.toString(),
       type: a.type,
       title: a.title,

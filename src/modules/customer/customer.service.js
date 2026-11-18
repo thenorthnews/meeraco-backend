@@ -47,7 +47,6 @@ const enrichCustomerProducts = async (customerDoc) => {
           directKeys.add(key);
           const kvaMatch = desc.match(/(\d+(\.\d+)?\s*kVA)/i);
           directProducts.push({
-            id: `q-${q._id}-${idx}`,
             _id: `q-${q._id}-${idx}`,
             name: desc,
             kva: it.kva || (kvaMatch ? kvaMatch[1] : ''),
@@ -107,7 +106,6 @@ const resolveUserObjectId = async (ownerId) => {
 const formatCustomer = (c) => {
   const compName = c.companyName || c.name || '';
   return {
-    id: c._id.toString(),
     _id: c._id.toString(),
     customerNumber: c.customerNumber,
     name: compName,
@@ -130,7 +128,7 @@ const formatCustomer = (c) => {
     ownerName: c.ownerId?.name || '—',
     active: c.active !== false,
     contacts: (c.contacts || []).map(ct => ({
-      id: ct._id ? ct._id.toString() : (ct.id || 'c-1'),
+      _id: ct._id ? ct._id.toString() : (ct.id || 'c-1'),
       name: ct.name || '',
       designation: ct.designation || '',
       mobile: ct.mobile || ct.phone || '',
@@ -138,7 +136,7 @@ const formatCustomer = (c) => {
       primary: Boolean(ct.primary)
     })),
     products: (c.products || []).map(p => ({
-      id: p._id ? p._id.toString() : (p.id || `p-${Date.now()}`),
+      _id: p._id ? p._id.toString() : (p.id || `p-${Date.now()}`),
       name: p.name || '',
       kva: p.kva || '',
       model: p.model || '',

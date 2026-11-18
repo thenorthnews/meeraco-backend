@@ -108,7 +108,6 @@ export const fetchLeadMasters = async (rawType) => {
       .sort({ order: 1, createdAt: 1 })
       .lean();
     return list.map(item => ({
-      id: item._id.toString(),
       _id: item._id.toString(),
       name: item.name,
       color: item.color || 'grey',
@@ -134,7 +133,6 @@ export const fetchLeadMasters = async (rawType) => {
     const t = normalizeMasterType(item.type);
     if (grouped[t]) {
       grouped[t].push({
-        id: item._id.toString(),
         _id: item._id.toString(),
         name: item.name,
         color: item.color || 'grey',
@@ -186,7 +184,6 @@ export const createLeadMaster = async ({ type: rawType, name, color }) => {
   });
 
   return {
-    id: doc._id.toString(),
     _id: doc._id.toString(),
     name: doc.name,
     color: doc.color,
@@ -213,7 +210,6 @@ export const updateLeadMaster = async (id, data) => {
   const updated = await LeadMaster.findByIdAndUpdate(id, { $set: updates }, { new: true }).lean();
 
   return {
-    id: updated._id.toString(),
     _id: updated._id.toString(),
     name: updated.name,
     color: updated.color,
@@ -273,7 +269,6 @@ export const fetchAssignmentRules = async () => {
     .lean();
 
   return rules.map((r, idx) => ({
-    id: r._id.toString(),
     _id: r._id.toString(),
     name: r.name,
     branchId: r.branchId?._id?.toString() || r.branchId || null,
@@ -356,7 +351,6 @@ export const updateAssignmentRule = async (id, data) => {
     .lean();
 
   return {
-    id: updated._id.toString(),
     _id: updated._id.toString(),
     name: updated.name,
     branchId: updated.branchId?._id?.toString() || updated.branchId || null,
@@ -387,7 +381,6 @@ export const changeAssignmentRuleStatus = async (id, active) => {
   }
 
   return {
-    id: updated._id.toString(),
     _id: updated._id.toString(),
     name: updated.name,
     active: updated.active

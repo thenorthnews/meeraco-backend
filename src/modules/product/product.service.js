@@ -79,7 +79,6 @@ export const fetchProducts = async ({ kind, active, search, page = 1, limit = 10
 
   return {
     products: products.map(p => ({
-      id: p._id.toString(),
       _id: p._id.toString(),
       code: p.code || '',
       kind: p.kind || 'Genset',
@@ -117,7 +116,6 @@ export const fetchProductById = async (id) => {
   }
 
   return {
-    id: product._id.toString(),
     _id: product._id.toString(),
     code: product.code || '',
     kind: product.kind,
@@ -170,7 +168,6 @@ export const createNewProduct = async (data) => {
   });
 
   return {
-    id: product._id.toString(),
     _id: product._id.toString(),
     code: product.code,
     kind: product.kind,
@@ -232,7 +229,6 @@ export const updateExistingProduct = async (id, data) => {
   const updated = await Product.findByIdAndUpdate(existing._id, { $set: update }, { new: true }).lean();
 
   return {
-    id: updated._id.toString(),
     _id: updated._id.toString(),
     code: updated.code || '',
     kind: updated.kind,
@@ -271,7 +267,7 @@ export const changeProductStatus = async (id, active) => {
   ).lean();
 
   return {
-    id: updated._id.toString(),
+    _id: updated._id.toString(),
     active: updated.active
   };
 };
@@ -292,7 +288,7 @@ export const removeProduct = async (id) => {
 
   await Product.findByIdAndDelete(existing._id);
   return {
-    id: existing._id.toString(),
+    _id: existing._id.toString(),
     name: existing.name
   };
 };

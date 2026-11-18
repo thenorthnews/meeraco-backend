@@ -50,7 +50,7 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, pa
       const branchIdStr = branchObj?._id ? branchObj._id.toString() : (typeof q.branchId === 'string' ? q.branchId : (q.branchId ? q.branchId.toString() : null));
 
       return {
-        id: q._id.toString(),
+        _id: q._id.toString(),
         quoteNumber: q.quoteNumber,
         number: q.quoteNumber,
         revision: q.revision,
@@ -111,8 +111,8 @@ export const fetchQuotationById = async (id) => {
   }
 
   return {
-    id: quote._id.toString(),
-    ...quote
+    ...quote,
+    _id: quote._id.toString()
   };
 };
 
@@ -296,7 +296,6 @@ export const updateQuotationContent = async (id, data, user = null) => {
   }
 
   return {
-    id: quote._id.toString(),
     _id: quote._id.toString(),
     quoteNumber: quote.quoteNumber,
     revision: quote.revision,
@@ -344,7 +343,7 @@ export const createNewQuotation = async (data, creatorId) => {
   });
 
   return {
-    id: quote._id.toString(),
+    _id: quote._id.toString(),
     quoteNumber: quote.quoteNumber,
     grandTotal: quote.grandTotal,
     status: quote.status
@@ -766,7 +765,6 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
   }
 
   return {
-    id: quote._id.toString(),
     _id: quote._id.toString(),
     quoteNumber: quote.quoteNumber,
     status: quote.status,
@@ -790,5 +788,5 @@ export const removeQuotation = async (id) => {
     error.statusCode = 404;
     throw error;
   }
-  return { id, message: 'Quotation deleted successfully' };
+  return { _id: id, message: 'Quotation deleted successfully' };
 };

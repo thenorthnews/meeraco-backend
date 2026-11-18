@@ -183,7 +183,7 @@ export const fetchBranchById = async (id) => {
   const users = await User.find({ branchId: id, active: true }).select('name email roleId').lean();
 
   return {
-    id: branch._id.toString(),
+    _id: branch._id.toString(),
     name: branch.name,
     code: branch.code,
     address: branch.address || '',
@@ -195,7 +195,7 @@ export const fetchBranchById = async (id) => {
     managerId: branch.managerId ? branch.managerId.toString() : null,
     managerName,
     userCount: users.length,
-    users: users.map(u => ({ id: u._id.toString(), name: u.name, email: u.email })),
+    users: users.map(u => ({ _id: u._id.toString(), name: u.name, email: u.email })),
     territories: Array.isArray(branch.territories) ? branch.territories : [],
     active: branch.active !== false
   };
@@ -257,7 +257,7 @@ export const createNewBranch = async (data) => {
   }
 
   return {
-    id: branch._id.toString(),
+    _id: branch._id.toString(),
     name: branch.name,
     code: branch.code,
     address: branch.address,
@@ -328,7 +328,7 @@ export const updateExistingBranch = async (id, data) => {
   }
 
   return {
-    id: updated._id.toString(),
+    _id: updated._id.toString(),
     name: updated.name,
     code: updated.code,
     address: updated.address,
@@ -359,7 +359,7 @@ export const changeBranchStatus = async (id, active) => {
   ).lean();
 
   return {
-    id: updated._id.toString(),
+    _id: updated._id.toString(),
     active: updated.active
   };
 };
@@ -376,5 +376,5 @@ export const removeBranch = async (id) => {
   await User.updateMany({ branchId: id }, { $set: { branchId: null } });
 
   await Branch.findByIdAndDelete(id);
-  return { id, name: branch.name };
+  return { _id: id, name: branch.name };
 };

@@ -71,7 +71,7 @@ export const fetchAllRoles = async () => {
       });
 
       return {
-        id: r._id.toString(),
+        _id: r._id.toString(),
         name: r.name,
         description: r.description,
         scope: r.scope,
@@ -87,7 +87,7 @@ export const fetchAllRoles = async () => {
   // Ensure Admin is always present
   if (!results.some(r => r.name === 'Admin')) {
     results.unshift({
-      id: 'admin',
+      _id: 'admin',
       name: 'Admin',
       description: 'System Administrator with full access across all modules and branches.',
       scope: 'all',
@@ -109,7 +109,7 @@ export const fetchAllRoles = async () => {
   });
 
   return results.map(r => {
-    if (r.name === 'Admin' || r.id === 'admin') {
+    if (r.name === 'Admin' || r._id === 'admin' || r.id === 'admin') {
       return {
         ...r,
         description: 'System Administrator with full access across all modules and branches.',
@@ -161,8 +161,8 @@ export const fetchRoleById = async (id) => {
   });
 
   return {
-    id: role._id.toString(),
     ...role,
+    _id: role._id.toString(),
     permissionsList: role.permissionsList || [],
     simplifiedPermissions: role.simplifiedPermissions || {},
     matrix
