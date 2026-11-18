@@ -55,7 +55,7 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
     const reportsToName = mgrIdStr ? (managerNameMap.get(mgrIdStr) || (typeof u.managerId === 'object' ? u.managerId.name : null)) : null;
 
     return {
-      id: u._id.toString(),
+      _id: u._id.toString(),
       name: u.name,
       email: u.email,
       mobile: u.mobile,
@@ -74,7 +74,6 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
   });
 
   const superAdminList = (!roleId && !branchId && pageNum === 1) ? superAdmins.map(sa => ({
-    id: sa._id.toString(),
     _id: sa._id.toString(),
     name: sa.name ? sa.name.replace(/sxsxsxdcdc/gi, '').replace(/\(Owner\)/gi, '').trim() || 'Meera Rao' : 'Meera Rao',
     email: sa.email,
@@ -176,7 +175,7 @@ export const createNewUser = async (data) => {
   }
 
   return {
-    id: populated._id.toString(),
+    _id: populated._id.toString(),
     name: populated.name,
     email: populated.email,
     mobile: populated.mobile,
@@ -257,7 +256,7 @@ export const updateExistingUser = async (id, data) => {
   }
 
   return {
-    id: updated._id.toString(),
+    _id: updated._id.toString(),
     name: updated.name,
     email: updated.email,
     mobile: updated.mobile,
