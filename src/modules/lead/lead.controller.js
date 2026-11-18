@@ -5,6 +5,16 @@ import { idParamSchema } from '../../validations/common.validation.js';
 import { emitLeadCreated, emitLeadUpdated } from '../../socket/socket.js';
 import { createNotification, notifyManagersAndAdmins } from '../notification/notification.service.js';
 
+/**
+ * Common Error Handler for Lead Controller
+ */
+const handleLeadError = (res, error, defaultMsg) => {
+  if (error.statusCode === 400) return badRequest(res, error.message);
+  if (error.statusCode === 403) return forbidden(res, error.message);
+  if (error.statusCode === 404) return notFound(res, error.message);
+  return serverError(res, defaultMsg, error);
+};
+
 export const getLeads = async (req, res) => {
   try {
     const { stage, source, priority, branchId, date, search, page = 1, limit = 20 } = req.query;
@@ -43,9 +53,7 @@ export const getLeadById = async (req, res) => {
     const lead = await leadService.fetchLeadById(req.params.id, req.user);
     return ok(res, 'Lead details fetched successfully', lead);
   } catch (error) {
-    if (error.statusCode === 404) return notFound(res, error.message);
-    if (error.statusCode === 403) return forbidden(res, error.message);
-    return serverError(res, 'Failed to fetch lead', error);
+    return handleLeadError(res, error, 'Failed to fetch lead');
   }
 };
 
@@ -87,6 +95,8 @@ export const createLead = async (req, res) => {
     const lead = await leadService.createNewLead(value, req.user);
     emitLeadCreated(lead);
 
+    const leadId = (lead.id || lead._id).toString();
+
     // Notify assigned salesperson immediately
     const targetAssigneeId = lead.assignedToId || value.assignedToId || value.assignedTo;
     if (targetAssigneeId) {
@@ -97,11 +107,10 @@ export const createLead = async (req, res) => {
           title: 'New Lead Assigned',
           message: `New lead "${lead.name || value.name || 'New Lead'}" (${lead.kva || value.kva ? `${lead.kva || value.kva} kVA × ${lead.quantity || value.quantity || 1}` : 'Genset'}) has been assigned to you by ${req.user.name}.`,
           type: 'lead_assigned',
-          entityId: (lead._id || lead.id).toString(),
+          entityId: leadId,
           entityType: 'lead',
-          link: `/leads/${lead._id || lead.id}`
+          link: `/leads/${leadId}`
         });
-        console.log(`📢 [Notification] Lead assignment notification created for user: ${rawAssignedId}`);
       } catch (notifErr) {
         console.warn('Lead assigned notification note:', notifErr.message);
       }
@@ -109,9 +118,7 @@ export const createLead = async (req, res) => {
 
     return created(res, 'Lead created successfully', lead);
   } catch (error) {
-    console.log("🚀 ~ createLead ~ error:", error)
-    if (error.statusCode === 400) return badRequest(res, error.message);
-    return serverError(res, 'Failed to create lead', error);
+    return handleLeadError(res, error, 'Failed to create lead');
   }
 };
 
@@ -131,8 +138,7 @@ export const updateLead = async (req, res) => {
     emitLeadUpdated(updated);
     return ok(res, 'Lead updated successfully', updated);
   } catch (error) {
-    if (error.statusCode === 404) return notFound(res, error.message);
-    return serverError(res, 'Failed to update lead', error);
+    return handleLeadError(res, error, 'Failed to update lead');
   }
 };
 
@@ -151,18 +157,20 @@ export const updateLeadStage = async (req, res) => {
     const updated = await leadService.updateStage(req.params.id, value, req.user);
     emitLeadUpdated(updated);
 
+    const leadId = (updated.id || updated._id).toString();
+    const leadName = updated.name || updated.contactName || updated.company || 'Lead Deal';
+
     // Trigger in-app & device notifications
     try {
-      const leadName = updated.contactName || updated.company || 'Lead Deal';
       if (value.stage === 'Qualified') {
         await notifyManagersAndAdmins({
           branchId: updated.branchId,
           title: '📋 Quotation Awaiting Approval',
           message: `${leadName} was Qualified by ${req.user.name}. Quotation awaits sign-off.`,
           type: 'quote_approval_needed',
-          entityId: updated._id.toString(),
+          entityId: leadId,
           entityType: 'lead',
-          link: `/leads/${updated._id}`
+          link: `/leads/${leadId}`
         });
       } else if (value.stage === 'Negotiation' && updated.assignedToId) {
         await createNotification({
@@ -170,9 +178,9 @@ export const updateLeadStage = async (req, res) => {
           title: '✅ Quotation Approved',
           message: `Quotation for ${leadName} has been APPROVED by ${req.user.name}! Ready to send to customer.`,
           type: 'quote_approved',
-          entityId: updated._id.toString(),
+          entityId: leadId,
           entityType: 'lead',
-          link: `/leads/${updated._id}`
+          link: `/leads/${leadId}`
         });
       } else if (value.stage === 'Won') {
         await notifyManagersAndAdmins({
@@ -180,9 +188,9 @@ export const updateLeadStage = async (req, res) => {
           title: '🎉 Deal Closed - WON!',
           message: `Deal for "${leadName}" (${updated.estimatedValue ? `₹${Number(updated.estimatedValue).toLocaleString('en-IN')}` : ''}) has been successfully WON by ${req.user.name}!`,
           type: 'deal_won',
-          entityId: updated._id.toString(),
+          entityId: leadId,
           entityType: 'lead',
-          link: `/leads/${updated._id}`
+          link: `/leads/${leadId}`
         });
       } else if (value.stage === 'Lost' && updated.assignedToId) {
         await createNotification({
@@ -190,9 +198,9 @@ export const updateLeadStage = async (req, res) => {
           title: '❌ Deal Marked as Lost',
           message: `Deal '${leadName}' was closed as: ${value.lossReason || 'Lost'}.`,
           type: 'quote_rejected',
-          entityId: updated._id.toString(),
+          entityId: leadId,
           entityType: 'lead',
-          link: `/leads/${updated._id}`
+          link: `/leads/${leadId}`
         });
       }
     } catch (notifErr) {
@@ -201,8 +209,7 @@ export const updateLeadStage = async (req, res) => {
 
     return ok(res, `Lead stage updated to '${value.stage}'`, updated);
   } catch (error) {
-    if (error.statusCode === 404) return notFound(res, error.message);
-    return serverError(res, 'Failed to update lead stage', error);
+    return handleLeadError(res, error, 'Failed to update lead stage');
   }
 };
 
@@ -221,25 +228,25 @@ export const reassignLead = async (req, res) => {
     const updated = await leadService.reassign(req.params.id, value, req.user);
     emitLeadUpdated(updated);
 
+    const leadId = (updated.id || updated._id).toString();
+
     try {
       if (updated.assignedToId) {
         await createNotification({
           userId: updated.assignedToId,
           title: '👤 New Lead Assigned',
-          message: `Lead '${updated.contactName || updated.company || 'New Lead'}' has been assigned to you.`,
+          message: `Lead '${updated.name || updated.contactName || updated.company || 'New Lead'}' has been assigned to you.`,
           type: 'lead_assigned',
-          entityId: updated._id.toString(),
+          entityId: leadId,
           entityType: 'lead',
-          link: `/leads/${updated._id}`
+          link: `/leads/${leadId}`
         });
       }
     } catch (_) {}
 
     return ok(res, 'Lead reassigned successfully', updated);
   } catch (error) {
-    if (error.statusCode === 404) return notFound(res, error.message);
-    if (error.statusCode === 400) return badRequest(res, error.message);
-    return serverError(res, 'Failed to reassign lead', error);
+    return handleLeadError(res, error, 'Failed to reassign lead');
   }
 };
 
@@ -253,7 +260,6 @@ export const deleteLead = async (req, res) => {
     const result = await leadService.deleteLead(req.params.id, req.user);
     return ok(res, 'Lead deleted successfully', result);
   } catch (error) {
-    if (error.statusCode === 404) return notFound(res, error.message);
-    return serverError(res, 'Failed to delete lead', error);
+    return handleLeadError(res, error, 'Failed to delete lead');
   }
 };

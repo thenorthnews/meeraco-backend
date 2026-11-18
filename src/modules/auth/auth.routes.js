@@ -4,11 +4,8 @@ import {
   resendOtp,
   verifyOtp,
   login,
-  getSuperAdminToken,
   getMe,
-  updateProfile,
-  forgotPassword,
-  resetPassword
+  updateProfile
 } from './auth.controller.js';
 import { authenticate } from '../../middleware/auth.js';
 
@@ -25,10 +22,5 @@ router.post('/login', login);
 // 👤 Profile & User Data Routes
 router.get('/me', authenticate, getMe);
 router.put('/profile', authenticate, updateProfile);
-
-// 🔑 Helper & Recovery Routes
-router.get('/superadmin-token', getSuperAdminToken);
-router.post('/forgot-password', forgotPassword);
-router.post('/reset-password', resetPassword);
 
 export default router;

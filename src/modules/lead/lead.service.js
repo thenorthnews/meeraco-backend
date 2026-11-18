@@ -10,6 +10,121 @@ const toValidObjectId = id => {
   return /^[0-9a-fA-F]{24}$/.test(str) ? new mongoose.Types.ObjectId(str) : null;
 };
 
+/**
+ * Standard Lead Response Formatter (Single source of truth)
+ * Eliminates duplicate keys: no _id vs id, no branch vs branchName, no createdBy vs createdByName,
+ * no assignedTo vs assignedToName, no ownerId vs assignedToId, no activity vs activities.
+ */
+export const formatLeadResponse = (l, extra = {}) => {
+  if (!l) return null;
+
+  const id = (l._id || l.id).toString();
+
+  const assignedToId = l.assignedToId?._id
+    ? l.assignedToId._id.toString()
+    : (l.assignedToId ? l.assignedToId.toString() : null);
+  const assignedTo = l.assignedTo || l.assignedToName || l.assignedToId?.name || 'Unassigned';
+
+  const assignedById = l.assignedById?._id
+    ? l.assignedById._id.toString()
+    : (l.assignedById ? l.assignedById.toString() : null);
+  const assignedBy = l.assignedBy || l.assignedByName || l.assignedById?.name || 'Admin';
+
+  const createdById = l.createdById?._id
+    ? l.createdById._id.toString()
+    : (l.createdById ? l.createdById.toString() : null);
+  const createdBy = l.createdBy || l.createdByName || l.createdById?.name || 'System';
+
+  const branchId = l.branchId?._id
+    ? l.branchId._id.toString()
+    : (l.branchId ? l.branchId.toString() : null);
+  const branch = l.branch || l.branchName || l.branchId?.name || '—';
+
+  return {
+    id,
+    leadNumber: l.leadNumber || '',
+    name: l.name || l.contactName || 'Unnamed Contact',
+    company: l.company || '',
+    phone: l.phone || '',
+    email: l.email || '',
+    stage: l.stage || 'New',
+    priority: l.priority || 'Warm',
+    source: l.source || 'Direct',
+    status: l.status || 'Active',
+    kva: l.kva ?? null,
+    quantity: l.quantity || 1,
+    estimatedValue: l.estimatedValue || 0,
+    state: l.state || '',
+    district: l.district || '',
+    city: l.city || '',
+    pincode: l.pincode || '',
+    siteLocation: l.siteLocation || '',
+    assignedToId,
+    assignedTo,
+    assignedById,
+    assignedBy,
+    createdById,
+    createdBy,
+    branchId,
+    branch,
+    lossReason: l.lossReason || null,
+    quotationStatus: l.quotationStatus || 'None',
+    quotationNumber: l.quotationNumber || null,
+    quotationId: l.quotationId ? l.quotationId.toString() : null,
+    quotationApprovedAt: l.quotationApprovedAt || null,
+    quotationApprovedBy: l.quotationApprovedBy || null,
+    quotationRejectedAt: l.quotationRejectedAt || null,
+    quotationRejectedBy: l.quotationRejectedBy || null,
+    quotationRejectionReason: l.quotationRejectionReason || null,
+    createdAt: l.createdAt,
+    updatedAt: l.updatedAt,
+    ...extra
+  };
+};
+
+/**
+ * Intelligent Branch Resolver for Leads
+ */
+export const resolveBranchInfo = (l, allBranchesList = []) => {
+  let resolvedBranchName = l.branchId?.name || '';
+  let resolvedBranchId = l.branchId?._id ? l.branchId._id.toString() : (l.branchId ? l.branchId.toString() : null);
+
+  // Fallback 1: Assigned salesperson's branch
+  if (!resolvedBranchName && l.assignedToId?.branchId) {
+    const bObj = allBranchesList.find(b => String(b._id) === String(l.assignedToId.branchId._id || l.assignedToId.branchId));
+    if (bObj) {
+      resolvedBranchName = bObj.name;
+      resolvedBranchId = bObj._id.toString();
+    }
+  }
+  // Fallback 2: Creator user's branch
+  if (!resolvedBranchName && l.createdById?.branchId) {
+    const bObj = allBranchesList.find(b => String(b._id) === String(l.createdById.branchId._id || l.createdById.branchId));
+    if (bObj) {
+      resolvedBranchName = bObj.name;
+      resolvedBranchId = bObj._id.toString();
+    }
+  }
+  // Fallback 3: District / State mapping
+  if (!resolvedBranchName && (l.district || l.state)) {
+    const dMatch = allBranchesList.find(b =>
+      (b.districts && (b.districts.includes(l.district) || b.districts.some(d => String(d).toLowerCase() === String(l.district || '').toLowerCase()))) ||
+      (b.states && (b.states.includes(l.state) || b.states.some(s => String(s).toLowerCase() === String(l.state || '').toLowerCase())))
+    );
+    if (dMatch) {
+      resolvedBranchName = dMatch.name;
+      resolvedBranchId = dMatch._id.toString();
+    }
+  }
+  // Fallback 4: Single branch company fallback
+  if (!resolvedBranchName && allBranchesList.length === 1) {
+    resolvedBranchName = allBranchesList[0].name;
+    resolvedBranchId = allBranchesList[0]._id.toString();
+  }
+
+  return { branchId: resolvedBranchId, branch: resolvedBranchName || '—' };
+};
+
 export const recordActivity = async ({ leadId, type, title, description = '', user }) => {
   try {
     const rawId = user?._id || user?.id;
@@ -355,89 +470,20 @@ export const fetchLeads = async ({ stage, source, priority, branchId, date, sear
     const aById = l.assignedById?._id ? l.assignedById._id.toString() : (l.assignedById ? l.assignedById.toString() : null);
     const resolvedAssignedBy = l.assignedById?.name || (aById ? superAdminMap.get(aById) : null) || l.createdById?.name || defaultOwnerName;
 
-    // Intelligent Branch Resolution
-    let resolvedBranchName = l.branchId?.name || '';
-    let resolvedBranchId = l.branchId?._id ? l.branchId._id.toString() : (l.branchId ? l.branchId.toString() : null);
+    const { branchId: resolvedBranchId, branch: resolvedBranchName } = resolveBranchInfo(l, allBranchesList);
 
-    // Fallback 1: Assigned salesperson's branch
-    if (!resolvedBranchName && l.assignedToId?.branchId) {
-      const bObj = allBranchesList.find(b => String(b._id) === String(l.assignedToId.branchId._id || l.assignedToId.branchId));
-      if (bObj) {
-        resolvedBranchName = bObj.name;
-        resolvedBranchId = bObj._id.toString();
-      }
-    }
-    // Fallback 2: Creator user's branch
-    if (!resolvedBranchName && l.createdById?.branchId) {
-      const bObj = allBranchesList.find(b => String(b._id) === String(l.createdById.branchId._id || l.createdById.branchId));
-      if (bObj) {
-        resolvedBranchName = bObj.name;
-        resolvedBranchId = bObj._id.toString();
-      }
-    }
-    // Fallback 3: District / State mapping
-    if (!resolvedBranchName && (l.district || l.state)) {
-      const dMatch = allBranchesList.find(b =>
-        (b.districts && (b.districts.includes(l.district) || b.districts.some(d => String(d).toLowerCase() === String(l.district || '').toLowerCase()))) ||
-        (b.states && (b.states.includes(l.state) || b.states.some(s => String(s).toLowerCase() === String(l.state || '').toLowerCase())))
-      );
-      if (dMatch) {
-        resolvedBranchName = dMatch.name;
-        resolvedBranchId = dMatch._id.toString();
-      }
-    }
-    // Fallback 4: Single branch company fallback
-    if (!resolvedBranchName && allBranchesList.length === 1) {
-      resolvedBranchName = allBranchesList[0].name;
-      resolvedBranchId = allBranchesList[0]._id.toString();
-    }
     if (!l.branchId && resolvedBranchId) {
       Lead.updateOne({ _id: l._id }, { $set: { branchId: resolvedBranchId } }).catch(() => {});
     }
 
-    return {
-      _id: l._id.toString(),
-      leadNumber: l.leadNumber,
-      name: l.name || l.contactName || 'Unnamed Contact',
-      company: l.company || '—',
-      phone: l.phone,
-      email: l.email || '',
-      stage: l.stage || 'New',
-      priority: l.priority || 'Warm',
-      source: l.source || 'Direct',
-      status: l.status || 'Active',
-      active: l.active !== false,
-      kva: l.kva,
-      quantity: l.quantity || 1,
-      estimatedValue: l.estimatedValue || 0,
-      state: l.state || '',
-      district: l.district || '',
-      city: l.city || '',
-      pincode: l.pincode || '',
-      siteLocation: l.siteLocation || '',
+    return formatLeadResponse(l, {
       assignedToId: aToId,
       assignedTo: resolvedAssignedTo,
       assignedById: aById,
       assignedBy: resolvedAssignedBy,
-      createdById: l.createdById?._id ? l.createdById._id.toString() : (l.createdById ? l.createdById.toString() : null),
-      createdBy: l.createdById?.name || l.createdBy || '—',
-      createdByName: l.createdById?.name || l.createdBy || '—',
-      ownerId: aToId,
       branchId: resolvedBranchId,
-      branch: resolvedBranchName || '—',
-      branchName: resolvedBranchName || '—',
-      lossReason: l.lossReason || null,
-      quotationStatus: l.quotationStatus || 'None',
-      quotationNumber: l.quotationNumber || null,
-      quotationId: l.quotationId ? l.quotationId.toString() : null,
-      quotationApprovedAt: l.quotationApprovedAt || null,
-      quotationApprovedBy: l.quotationApprovedBy || null,
-      quotationRejectedAt: l.quotationRejectedAt || null,
-      quotationRejectedBy: l.quotationRejectedBy || null,
-      quotationRejectionReason: l.quotationRejectionReason || null,
-      createdAt: l.createdAt,
-      updatedAt: l.updatedAt
-    };
+      branch: resolvedBranchName
+    });
   });
 
   return {
@@ -484,17 +530,12 @@ export const fetchLeadById = async (id, user) => {
   const sa = await SuperAdmin.findOne().select('name').lean();
   const defaultOwner = sa?.name ? sa.name.replace(/sxsxsxdcdc/gi, '').replace(/\(Owner\)/gi, '').trim() || 'Meera Rao' : 'Meera Rao';
 
-  return {
-    id: lead._id.toString(),
-    _id: lead._id.toString(),
-    ...lead,
+  return formatLeadResponse(lead, {
     assignedTo: lead.assignedToId?.name || defaultOwner,
     assignedBy: lead.assignedById?.name || lead.createdById?.name || defaultOwner,
-    branch: lead.branchId?.name || '',
-    branchName: lead.branchId?.name || '',
-    activity: activities,
+    branch: lead.branchId?.name || '—',
     activities
-  };
+  });
 };
 
 export const createNewLead = async (data, user) => {
@@ -637,26 +678,10 @@ export const createNewLead = async (data, user) => {
     io.emit('lead:created', lead);
   }
 
-  return {
-    id: lead._id.toString(),
-    _id: lead._id.toString(),
-    leadNumber: lead.leadNumber,
-    name: lead.name,
-    company: lead.company,
-    stage: lead.stage,
-    kva: lead.kva,
-    quantity: lead.quantity,
-    estimatedValue: lead.estimatedValue,
-    branchId: lead.branchId ? lead.branchId.toString() : null,
-    assignedToId: lead.assignedToId ? lead.assignedToId.toString() : null,
+  return formatLeadResponse(lead, {
     assignedTo: assignedToName,
-    assignedById: lead.assignedById ? lead.assignedById.toString() : null,
-    assignedBy: assignedByName,
-    createdById: lead.createdById ? lead.createdById.toString() : null,
-    createdBy: assignedByName,
-    createdByName: assignedByName,
-    ownerId: lead.assignedToId ? lead.assignedToId.toString() : null
-  };
+    assignedBy: assignedByName
+  });
 };
 
 export const updateLeadDetails = async (id, data, user) => {
@@ -798,13 +823,7 @@ export const updateLeadDetails = async (id, data, user) => {
     logger.warn('Failed to emit lead:updated socket event:', err.message);
   }
 
-  return {
-    id: lead._id.toString(),
-    _id: lead._id.toString(),
-    name: lead.name,
-    company: lead.company,
-    stage: lead.stage
-  };
+  return formatLeadResponse(lead);
 };
 
 export const updateStage = async (id, { stage, lossReason, notes }, user) => {
@@ -1046,12 +1065,7 @@ export const updateStage = async (id, { stage, lossReason, notes }, user) => {
     logger.warn('Failed to emit lead:stage_changed socket event:', err.message);
   }
 
-  return {
-    id: lead._id.toString(),
-    _id: lead._id.toString(),
-    stage: lead.stage,
-    status: lead.status
-  };
+  return formatLeadResponse(lead);
 };
 
 export const reassign = async (id, { assignedToId, assignedTo, reason }, user) => {
@@ -1119,11 +1133,9 @@ export const reassign = async (id, { assignedToId, assignedTo, reason }, user) =
     logger.warn('Failed to emit lead:assigned socket event:', err.message);
   }
 
-  return {
-    id: lead._id.toString(),
-    _id: lead._id.toString(),
-    assignedTo: targetUser?.name || null
-  };
+  return formatLeadResponse(lead, {
+    assignedTo: targetUser?.name || 'Unassigned'
+  });
 };
 
 export const deleteLead = async (id, user) => {

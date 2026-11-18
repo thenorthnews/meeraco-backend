@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User, SuperAdmin } from '../../models/index.js';
-import { sendOTPEmail, sendForgotPasswordEmail, sendPasswordResetSuccessEmail } from '../../helpers/email.helper.js';
+import { sendOTPEmail } from '../../helpers/email.helper.js';
 import logger from '../../helpers/logger.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'meeraco-crm-super-secret-key-2026';
@@ -50,7 +50,7 @@ export const findUserById = async (userId) => {
 
 /**
  * Standardized User Data Formatter (Single source of truth for all auth responses)
- * Removes redundant/duplicate keys (e.g., no phone duplicate, no redundant aliases)
+ * Removes redundant/duplicate keys
  */
 export const formatAuthUser = (user, isSuperAdmin = false) => {
   if (!user) return null;
@@ -150,7 +150,8 @@ export const sendPhoneOtp = async (rawPhone) => {
     mobile: cleanPhone,
     name: user.name,
     expiresIn: 600,
-    message: `OTP sent successfully to +91 ${cleanPhone}`
+
+
   };
 };
 
@@ -261,25 +262,6 @@ export const loginUser = async ({ email, password }) => {
 };
 
 /**
- * 👑 Super Admin Token Generator
- */
-export const generateSuperAdminToken = async () => {
-  const superAdmin = await SuperAdmin.findOne();
-  if (!superAdmin) {
-    const error = new Error('Super Admin account not found in database');
-    error.statusCode = 404;
-    throw error;
-  }
-
-  const token = generateAuthToken(superAdmin, 'Admin');
-
-  return {
-    user: formatAuthUser(superAdmin, true),
-    token
-  };
-};
-
-/**
  * 👤 Get Authenticated User Profile
  */
 export const getProfile = async (userId) => {
@@ -322,72 +304,4 @@ export const updateProfile = async (userId, data) => {
   }
 
   return formatAuthUser(user, isSuperAdmin);
-};
-
-/**
- * 🔑 Forgot Password Request
- */
-export const requestPasswordReset = async (email) => {
-  const cleanEmail = String(email || '').toLowerCase().trim();
-  let user = await SuperAdmin.findOne({ email: cleanEmail });
-  if (!user) {
-    user = await User.findOne({ email: cleanEmail });
-  }
-
-  if (!user) {
-    return { message: 'Reset link sent' };
-  }
-
-  const crypto = await import('crypto');
-  const token = crypto.randomBytes(32).toString('hex');
-  const expiry = new Date(Date.now() + 15 * 60 * 1000); // 15 mins
-
-  user.resetToken = token;
-  user.resetTokenExpiry = expiry;
-  await user.save();
-
-  const resetUrl = `${process.env.CLIENT_URL || 'http://localhost:5173'}/reset-password?token=${token}`;
-  try {
-    await sendForgotPasswordEmail(user.email, user.name, resetUrl);
-  } catch (err) {
-    logger.error(`Reset email failed: ${err.message}`);
-  }
-
-  return { message: 'Reset link sent successfully' };
-};
-
-/**
- * 🔒 Complete Password Reset
- */
-export const completePasswordReset = async ({ token, password }) => {
-  let user = await SuperAdmin.findOne({
-    resetToken: token,
-    resetTokenExpiry: { $gt: new Date() }
-  });
-
-  if (!user) {
-    user = await User.findOne({
-      resetToken: token,
-      resetTokenExpiry: { $gt: new Date() }
-    });
-  }
-
-  if (!user) {
-    const error = new Error('Password reset token is invalid or has expired');
-    error.statusCode = 400;
-    throw error;
-  }
-
-  user.password = await bcrypt.hash(password, 10);
-  user.resetToken = null;
-  user.resetTokenExpiry = null;
-  await user.save();
-
-  try {
-    await sendPasswordResetSuccessEmail(user.email, user.name);
-  } catch (err) {
-    logger.error(`Confirmation email failed: ${err.message}`);
-  }
-
-  return { message: 'Password reset successful. You may now log in.' };
 };
