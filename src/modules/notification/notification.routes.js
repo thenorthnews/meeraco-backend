@@ -9,7 +9,7 @@ router.use(authenticate);
 router.get('/', getNotifications);
 router.post('/device-token', registerDeviceToken);
 router.patch('/:id/read', markNotificationRead);
-router.post('/:id/read', markNotificationRead);
+router.patch('/read-all', markAllNotificationsRead);
 router.post('/read-all', markAllNotificationsRead);
 
 export default router;
