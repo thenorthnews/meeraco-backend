@@ -1,11 +1,64 @@
 import mongoose from 'mongoose';
-import { Role, RolePermission, User } from '../../models/index.js';
+import { Role, User } from '../../models/index.js';
 
 const MODULES = [
   'dashboard', 'leads', 'reassign', 'customers', 'follow_ups', 'quotations', 'reports',
   'users', 'roles', 'branches', 'lead_setup', 'assignment', 'import', 'catalogue',
   'quotation_settings', 'reminder_settings', 'report_access', 'integration', 'audit', 'mobile_access', 'general_settings'
 ];
+
+export const permissionsToMatrix = (permKeys = []) => {
+  const has = k => Array.isArray(permKeys) && permKeys.includes(k);
+  const matrix = {};
+
+  MODULES.forEach(m => {
+    matrix[m] = { view: false, create: false, edit: false, delete: false, export: false };
+  });
+
+  if (has('view_assigned_leads') || has('view_all_leads')) {
+    ['dashboard', 'leads', 'follow_ups', 'quotations', 'catalogue', 'customers'].forEach(m => {
+      if (matrix[m]) matrix[m].view = true;
+    });
+  }
+
+  if (has('create_edit_leads')) {
+    ['leads', 'customers', 'follow_ups', 'quotations'].forEach(m => {
+      if (matrix[m]) {
+        matrix[m].create = true;
+        matrix[m].edit = true;
+      }
+    });
+  }
+
+  if (has('reassign_leads')) {
+    if (matrix.leads) matrix.leads.edit = true;
+    if (matrix.reassign) {
+      matrix.reassign.view = true;
+      matrix.reassign.edit = true;
+    }
+  }
+
+  if (has('approve_discounts')) {
+    if (matrix.quotations) matrix.quotations.edit = true;
+  }
+
+  if (has('manage_team')) {
+    ['users', 'branches'].forEach(m => {
+      if (matrix[m]) matrix[m] = { view: true, create: true, edit: true, delete: true, export: true };
+    });
+    if (matrix.roles) matrix.roles = { view: true, create: true, edit: true, delete: false, export: true };
+    if (matrix.general_settings) matrix.general_settings = { view: true, create: true, edit: true, delete: false, export: false };
+  }
+
+  if (has('export_reports')) {
+    if (matrix.reports) matrix.reports = { view: true, create: true, edit: true, delete: false, export: true };
+    ['leads', 'customers', 'quotations'].forEach(m => {
+      if (matrix[m]) matrix[m].export = true;
+    });
+  }
+
+  return matrix;
+};
 
 export const fetchAllRoles = async () => {
   let roles = await Role.find().sort({ createdAt: 1 }).lean();
@@ -39,37 +92,7 @@ export const fetchAllRoles = async () => {
     ];
 
     for (const dr of defaultRoles) {
-      const created = await Role.create(dr);
-      const isMgr = dr.name === 'Sales Manager';
-      const isExec = dr.name === 'Sales Executive';
-
-      for (const m of MODULES) {
-        let v = true, c = true, e = true, d = true, ex = true;
-        if (isMgr) {
-          const mgrMods = ['dashboard', 'leads', 'reassign', 'customers', 'follow_ups', 'quotations', 'reports', 'import', 'catalogue'];
-          v = mgrMods.includes(m);
-          c = ['leads', 'customers', 'follow_ups', 'quotations', 'import'].includes(m);
-          e = ['leads', 'reassign', 'customers', 'follow_ups', 'quotations'].includes(m);
-          d = false;
-          ex = ['leads', 'customers', 'quotations', 'reports'].includes(m);
-        } else if (isExec) {
-          const execMods = ['dashboard', 'leads', 'customers', 'follow_ups', 'quotations', 'catalogue'];
-          v = execMods.includes(m);
-          c = ['leads', 'customers', 'follow_ups', 'quotations'].includes(m);
-          e = ['leads', 'customers', 'follow_ups', 'quotations'].includes(m);
-          d = false;
-          ex = false;
-        }
-        await RolePermission.create({
-          roleId: created._id,
-          module: m,
-          canView: v,
-          canCreate: c,
-          canEdit: e,
-          canDelete: d,
-          canExport: ex
-        });
-      }
+      await Role.create(dr);
     }
     roles = await Role.find().sort({ createdAt: 1 }).lean();
   }
@@ -93,20 +116,11 @@ export const fetchAllRoles = async () => {
 
   const results = await Promise.all(
     roles.map(async (r) => {
-      const perms = await RolePermission.find({ roleId: r._id }).lean();
       const usersCount = await User.countDocuments({ roleId: r._id });
-
-      const matrix = {};
-      MODULES.forEach(m => {
-        const p = perms.find(perm => perm.module === m);
-        matrix[m] = {
-          view: !!p?.canView,
-          create: !!p?.canCreate,
-          edit: !!p?.canEdit,
-          delete: !!p?.canDelete,
-          export: !!p?.canExport
-        };
-      });
+      const isAdmin = (r.name || '').toLowerCase() === 'admin' || r._id === 'admin';
+      const matrix = isAdmin
+        ? Object.fromEntries(MODULES.map(m => [m, { view: true, create: true, edit: true, delete: true, export: true }]))
+        : permissionsToMatrix(r.permissionsList || []);
 
       return {
         _id: r._id.toString(),
@@ -131,6 +145,8 @@ export const fetchAllRoles = async () => {
       scope: 'all',
       isSystem: true,
       usersCount: 1,
+      permissionsList: ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts', 'manage_team', 'export_reports'],
+      simplifiedPermissions: { view_assigned_leads: true, view_all_leads: true, create_edit_leads: true, reassign_leads: true, approve_discounts: true, manage_team: true, export_reports: true },
       matrix: Object.fromEntries(MODULES.map(m => [m, { view: true, create: true, edit: true, delete: true, export: true }]))
     });
   }
@@ -185,18 +201,10 @@ export const fetchRoleById = async (id) => {
     throw error;
   }
 
-  const perms = await RolePermission.find({ roleId: role._id }).lean();
-  const matrix = {};
-  MODULES.forEach(m => {
-    const p = perms.find(perm => perm.module === m);
-    matrix[m] = {
-      view: !!p?.canView,
-      create: !!p?.canCreate,
-      edit: !!p?.canEdit,
-      delete: !!p?.canDelete,
-      export: !!p?.canExport
-    };
-  });
+  const isAdmin = (role.name || '').toLowerCase() === 'admin';
+  const matrix = isAdmin
+    ? Object.fromEntries(MODULES.map(m => [m, { view: true, create: true, edit: true, delete: true, export: true }]))
+    : permissionsToMatrix(role.permissionsList || []);
 
   return {
     ...role,
@@ -215,28 +223,17 @@ export const createRole = async (data) => {
     throw error;
   }
 
+  const permissionsList = Array.isArray(data.permissionsList) ? data.permissionsList : [];
+  const simplifiedPermissions = data.simplifiedPermissions || Object.fromEntries(permissionsList.map(p => [p, true]));
+
   const role = await Role.create({
     name: data.name.trim(),
     description: data.description || '',
     scope: data.scope || 'own',
     isSystem: false,
-    permissionsList: data.permissionsList || [],
-    simplifiedPermissions: data.simplifiedPermissions || {}
+    permissionsList,
+    simplifiedPermissions
   });
-
-  // Initialize module permissions (using passed matrix if provided)
-  for (const m of MODULES) {
-    const mod = data.matrix?.[m] || {};
-    await RolePermission.create({
-      roleId: role._id,
-      module: m,
-      canView: !!mod.view,
-      canCreate: !!mod.create,
-      canEdit: !!mod.edit,
-      canDelete: !!mod.delete,
-      canExport: !!mod.export
-    });
-  }
 
   return await fetchRoleById(role._id);
 };
@@ -282,27 +279,6 @@ export const updateRole = async (id, data) => {
   }
 
   await Role.findByIdAndUpdate(role._id, { $set: updateFields }, { new: true });
-
-  // If matrix is passed, also update RolePermission collection
-  if (data.matrix && typeof data.matrix === 'object' && role.name !== 'Admin') {
-    for (const m of MODULES) {
-      const p = data.matrix[m] || {};
-      await RolePermission.findOneAndUpdate(
-        { roleId: role._id, module: m },
-        {
-          $set: {
-            canView: !!p.view,
-            canCreate: !!p.create,
-            canEdit: !!p.edit,
-            canDelete: !!p.delete,
-            canExport: !!p.export
-          }
-        },
-        { new: true, upsert: true }
-      );
-    }
-  }
-
   return await fetchRoleById(role._id);
 };
 
@@ -333,52 +309,20 @@ export const updateRolePermission = async (roleId, data) => {
     return await fetchRoleById(role._id);
   }
 
-  // Bulk matrix update
-  if (data.matrix && typeof data.matrix === 'object') {
-    const promises = MODULES.map(async (m) => {
-      const p = data.matrix[m] || {};
-      return RolePermission.findOneAndUpdate(
-        { roleId: role._id, module: m },
-        {
-          $set: {
-            canView: !!p.view,
-            canCreate: !!p.create,
-            canEdit: !!p.edit,
-            canDelete: !!p.delete,
-            canExport: !!p.export
-          }
-        },
-        { new: true, upsert: true }
-      );
-    });
-    await Promise.all(promises);
-    return await fetchRoleById(roleId);
+  // Update permissionsList or simplifiedPermissions if supplied
+  const updateFields = {};
+  if (Array.isArray(data.permissionsList)) {
+    updateFields.permissionsList = data.permissionsList;
+  }
+  if (data.simplifiedPermissions && typeof data.simplifiedPermissions === 'object') {
+    updateFields.simplifiedPermissions = data.simplifiedPermissions;
   }
 
-  // Single action or single module update
-  const { module, action, value, canView, canCreate, canEdit, canDelete, canExport } = data;
-  const permData = {};
-  if (action && typeof value === 'boolean') {
-    if (action === 'view') permData.canView = value;
-    if (action === 'create') permData.canCreate = value;
-    if (action === 'edit') permData.canEdit = value;
-    if (action === 'delete') permData.canDelete = value;
-    if (action === 'export') permData.canExport = value;
-  } else {
-    if (typeof canView === 'boolean') permData.canView = canView;
-    if (typeof canCreate === 'boolean') permData.canCreate = canCreate;
-    if (typeof canEdit === 'boolean') permData.canEdit = canEdit;
-    if (typeof canDelete === 'boolean') permData.canDelete = canDelete;
-    if (typeof canExport === 'boolean') permData.canExport = canExport;
+  if (Object.keys(updateFields).length > 0) {
+    await Role.findByIdAndUpdate(role._id, { $set: updateFields }, { new: true });
   }
 
-  const record = await RolePermission.findOneAndUpdate(
-    { roleId, module },
-    { $set: permData },
-    { new: true, upsert: true }
-  );
-
-  return record;
+  return await fetchRoleById(role._id);
 };
 
 export const deleteRole = async (id) => {
@@ -408,7 +352,6 @@ export const deleteRole = async (id) => {
     throw error;
   }
 
-  await RolePermission.deleteMany({ roleId: role._id });
   await Role.findByIdAndDelete(role._id);
 
   return { message: `Role '${role.name}' deleted successfully` };

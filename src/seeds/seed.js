@@ -4,7 +4,7 @@ dotenv.config();
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import connectDB from '../config/db.js';
-import { SuperAdmin, Role, RolePermission, User, Branch, Product, Lead, Customer, LeadActivity } from '../models/index.js';
+import { SuperAdmin, Role, User, Branch, Product, Lead, Customer, LeadActivity } from '../models/index.js';
 
 const MODULES = [
   'dashboard', 'leads', 'reassign', 'customers', 'follow_ups',
@@ -22,7 +22,6 @@ async function seedDatabase() {
   await Promise.all([
     SuperAdmin.deleteMany({}),
     Role.deleteMany({}),
-    RolePermission.deleteMany({}),
     User.deleteMany({}),
     Branch.deleteMany({}),
     Product.deleteMany({}),
@@ -132,46 +131,6 @@ async function seedDatabase() {
   const adminRole = roles[0];
   const managerRole = roles[1];
   const execRole = roles[2];
-
-  // 3. Role Permissions
-  for (const mod of MODULES) {
-    // Admin gets full permissions
-    await RolePermission.create({
-      roleId: adminRole._id,
-      module: mod,
-      canView: true,
-      canCreate: true,
-      canEdit: true,
-      canDelete: mod !== 'roles',
-      canExport: true
-    });
-
-    // Sales Manager
-    const mgrCanView = ['dashboard', 'leads', 'reassign', 'customers', 'follow_ups', 'quotations', 'reports', 'catalogue'].includes(mod);
-    const mgrCanCreate = ['leads', 'customers', 'follow_ups', 'quotations'].includes(mod);
-    await RolePermission.create({
-      roleId: managerRole._id,
-      module: mod,
-      canView: mgrCanView,
-      canCreate: mgrCanCreate,
-      canEdit: mgrCanCreate,
-      canDelete: false,
-      canExport: ['leads', 'customers', 'quotations', 'reports'].includes(mod)
-    });
-
-    // Sales Executive
-    const execCan = ['dashboard', 'leads', 'customers', 'follow_ups', 'quotations', 'catalogue'].includes(mod);
-    await RolePermission.create({
-      roleId: execRole._id,
-      module: mod,
-      canView: execCan,
-      canCreate: execCan && mod !== 'dashboard' && mod !== 'catalogue',
-      canEdit: execCan && mod !== 'dashboard' && mod !== 'catalogue',
-      canDelete: false,
-      canExport: false
-    });
-  }
-  console.log('✅ Role permissions mapped for all 14 modules');
 
   // 4. Branches
   const delhiBranch = await Branch.create({
