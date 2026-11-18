@@ -161,7 +161,6 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [])
     role: roleName,
     roleId,
     branch: branchData,
-    permissionsList: perms,
     permissions: perms,
     lastLoginAt: user.lastLoginAt || null
   };
@@ -296,8 +295,6 @@ export const verifyPhoneOtp = async (rawPhone, otp) => {
 
   return {
     user: formatAuthUser(user, isSuperAdmin, permissionsList),
-    permissionsList,
-    permissions: permissionsList,
     token
   };
 };
@@ -343,8 +340,6 @@ export const loginUser = async ({ email, password }) => {
 
   return {
     user: formatAuthUser(user, isSuperAdmin, permissionsList),
-    permissionsList,
-    permissions: permissionsList,
     token
   };
 };
