@@ -75,7 +75,6 @@ export const formatAuthUser = (user, isSuperAdmin = false) => {
 
   return {
     _id: userId,
-    id: userId,
     name: user.name || '',
     email: user.email || '',
     mobile: user.mobile || '',

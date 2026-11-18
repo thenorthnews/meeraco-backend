@@ -42,7 +42,6 @@ export const formatLeadResponse = (l, extra = {}) => {
 
   return {
     _id: id,
-    id,
     leadNumber: l.leadNumber || '',
     name: l.name || l.contactName || 'Unnamed Contact',
     company: l.company || '',
@@ -518,7 +517,7 @@ export const fetchLeadById = async (id, user) => {
 
   const activities = (dbActivities && dbActivities.length > 0)
     ? dbActivities.map(a => ({
-        id: a._id.toString(),
+        _id: a._id.toString(),
         type: a.type,
         title: a.title,
         text: a.description ? `${a.title}: ${a.description}` : a.title,
