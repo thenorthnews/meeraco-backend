@@ -6,27 +6,115 @@ import logger from '../../helpers/logger.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'meeraco-crm-super-secret-key-2026';
 
+// ==========================================
+// 🛠️ SHARED HELPER FUNCTIONS (DRY)
+// ==========================================
+
 /**
- * 📲 Send OTP to registered mobile number
+ * Clean & validate 10-digit mobile number
  */
-export const sendPhoneOtp = async (rawPhone) => {
-  const cleanPhone = String(rawPhone || '').replace(/\D/g, '').slice(-10);
-  if (!cleanPhone || cleanPhone.length !== 10) {
+export const cleanPhoneNumber = (rawPhone) => {
+  const clean = String(rawPhone || '').replace(/\D/g, '').slice(-10);
+  if (!clean || clean.length !== 10) {
     const error = new Error('Please enter a valid 10-digit mobile number');
     error.statusCode = 400;
     throw error;
   }
+  return clean;
+};
 
-  // 1. Look for user with this mobile number in SuperAdmin or User collection
+/**
+ * Find user by 10-digit mobile number across SuperAdmin and User collections
+ */
+export const findUserByMobile = async (cleanPhone) => {
   const phonePattern = new RegExp(`${cleanPhone}$`);
   let user = await SuperAdmin.findOne({ mobile: phonePattern });
-  let isSuperAdmin = false;
-
   if (user) {
-    isSuperAdmin = true;
-  } else {
-    user = await User.findOne({ mobile: phonePattern }).populate('roleId').populate('branchId');
+    return { user, isSuperAdmin: true };
   }
+  user = await User.findOne({ mobile: phonePattern }).populate('roleId').populate('branchId');
+  return { user, isSuperAdmin: false };
+};
+
+/**
+ * Find user by ID across SuperAdmin and User collections
+ */
+export const findUserById = async (userId) => {
+  let user = await SuperAdmin.findById(userId);
+  if (user) {
+    return { user, isSuperAdmin: true };
+  }
+  user = await User.findById(userId).populate('roleId').populate('branchId');
+  return { user, isSuperAdmin: false };
+};
+
+/**
+ * Standardized User Data Formatter (Single source of truth for all auth responses)
+ * Removes redundant/duplicate keys (e.g., no phone duplicate, no redundant aliases)
+ */
+export const formatAuthUser = (user, isSuperAdmin = false) => {
+  if (!user) return null;
+
+  const roleName = isSuperAdmin
+    ? 'Admin'
+    : (user.roleId?.name || (typeof user.role === 'string' ? user.role : 'User'));
+
+  const roleId = isSuperAdmin
+    ? 'admin'
+    : (user.roleId?._id?.toString() || user.roleId?.id || (typeof user.roleId === 'string' ? user.roleId : null));
+
+  const branchData = user.branchId && typeof user.branchId === 'object' && (user.branchId._id || user.branchId.id)
+    ? {
+        id: (user.branchId._id || user.branchId.id).toString(),
+        name: user.branchId.name || '',
+        code: user.branchId.code || ''
+      }
+    : null;
+
+  const userId = (user._id || user.id).toString();
+
+  return {
+    id: userId,
+    name: user.name || '',
+    email: user.email || '',
+    mobile: user.mobile || '',
+    role: roleName,
+    roleId,
+    branch: branchData,
+    lastLoginAt: user.lastLoginAt || null
+  };
+};
+
+/**
+ * Generate standard JWT token
+ */
+export const generateAuthToken = (user, roleName) => {
+  const userId = (user._id || user.id).toString();
+  const branchId = user.branchId?._id?.toString() || (typeof user.branchId === 'string' ? user.branchId : null);
+
+  return jwt.sign(
+    {
+      id: userId,
+      userId,
+      email: user.email,
+      role: roleName,
+      branchId
+    },
+    JWT_SECRET,
+    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+  );
+};
+
+// ==========================================
+// 🚀 AUTH SERVICE METHODS
+// ==========================================
+
+/**
+ * 📲 Send OTP to registered mobile number
+ */
+export const sendPhoneOtp = async (rawPhone) => {
+  const cleanPhone = cleanPhoneNumber(rawPhone);
+  const { user, isSuperAdmin } = await findUserByMobile(cleanPhone);
 
   if (!user) {
     const error = new Error(`Mobile number +91 ${cleanPhone} is not registered. Please contact admin.`);
@@ -40,20 +128,15 @@ export const sendPhoneOtp = async (rawPhone) => {
     throw error;
   }
 
-  // 2. Generate 6-digit OTP
+  // Generate 6-digit OTP
   const code = String(Math.floor(100000 + Math.random() * 900000));
   const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
 
-  // 3. Store OTP in MongoDB (SuperAdmin or User document)
-  if (isSuperAdmin) {
-    await SuperAdmin.findByIdAndUpdate(user._id, {
-      $set: { otp: code, otpExpiresAt: otpExpiry }
-    });
-  } else {
-    await User.findByIdAndUpdate(user._id, {
-      $set: { otp: code, otpExpiresAt: otpExpiry }
-    });
-  }
+  // Store OTP in MongoDB
+  const Model = isSuperAdmin ? SuperAdmin : User;
+  await Model.findByIdAndUpdate(user._id, {
+    $set: { otp: code, otpExpiresAt: otpExpiry }
+  });
 
   logger.info(`[PHONE OTP STORED IN DB] Mobile: +91 ${cleanPhone} | Model: ${isSuperAdmin ? 'SuperAdmin' : 'User'} | Name: ${user.name} | OTP: ${code}`);
 
@@ -75,14 +158,8 @@ export const sendPhoneOtp = async (rawPhone) => {
  * 🔐 Verify OTP and authenticate user
  */
 export const verifyPhoneOtp = async (rawPhone, otp) => {
-  const cleanPhone = String(rawPhone || '').replace(/\D/g, '').slice(-10);
+  const cleanPhone = cleanPhoneNumber(rawPhone);
   const cleanOtp = String(otp || '').trim();
-
-  if (!cleanPhone || cleanPhone.length !== 10) {
-    const error = new Error('Please enter a valid 10-digit mobile number');
-    error.statusCode = 400;
-    throw error;
-  }
 
   if (!cleanOtp || cleanOtp.length !== 6) {
     const error = new Error('Please enter a valid 6-digit OTP');
@@ -90,16 +167,7 @@ export const verifyPhoneOtp = async (rawPhone, otp) => {
     throw error;
   }
 
-  // 1. Look for user in SuperAdmin or User collection
-  const phonePattern = new RegExp(`${cleanPhone}$`);
-  let user = await SuperAdmin.findOne({ mobile: phonePattern });
-  let isSuperAdmin = false;
-
-  if (user) {
-    isSuperAdmin = true;
-  } else {
-    user = await User.findOne({ mobile: phonePattern }).populate('roleId').populate('branchId');
-  }
+  const { user, isSuperAdmin } = await findUserByMobile(cleanPhone);
 
   if (!user) {
     const error = new Error('User not found with this mobile number');
@@ -113,7 +181,7 @@ export const verifyPhoneOtp = async (rawPhone, otp) => {
     throw error;
   }
 
-  // 2. Verify OTP against MongoDB record or static 111111 / 222222
+  // Verify OTP against MongoDB record or static 111111 / 222222
   const isMatchDb = Boolean(
     user.otp &&
     user.otp === cleanOtp &&
@@ -128,63 +196,38 @@ export const verifyPhoneOtp = async (rawPhone, otp) => {
     throw error;
   }
 
-  // 3. 🗑️ Delete / Clear OTP from MongoDB upon successful verification & record lastLoginAt
+  // Clear OTP from MongoDB upon successful verification & record lastLoginAt
   const loginDate = new Date();
-  if (isSuperAdmin) {
-    await SuperAdmin.findByIdAndUpdate(user._id, {
-      $set: { otp: null, otpExpiresAt: null, lastLoginAt: loginDate }
-    });
-  } else {
-    await User.findByIdAndUpdate(user._id, {
-      $set: { otp: null, otpExpiresAt: null, lastLoginAt: loginDate }
-    });
-  }
+  const Model = isSuperAdmin ? SuperAdmin : User;
+  await Model.findByIdAndUpdate(user._id, {
+    $set: { otp: null, otpExpiresAt: null, lastLoginAt: loginDate }
+  });
 
-  logger.info(`[OTP VERIFIED & DELETED FROM DB] Mobile: +91 ${cleanPhone} | User: ${user.name}`);
+  logger.info(`[OTP VERIFIED & CLEARED] Mobile: +91 ${cleanPhone} | User: ${user.name}`);
 
   const roleName = isSuperAdmin ? 'Admin' : (user.roleId?.name || 'User');
-  const userId = user._id.toString();
+  const token = generateAuthToken(user, roleName);
 
-  const token = jwt.sign(
-    {
-      id: userId,
-      userId: userId,
-      email: user.email,
-      role: roleName,
-      branchId: user.branchId?._id?.toString() || null
-    },
-    JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-  );
-
-  logger.info(`User logged in via OTP: ${user.name} (+91 ${cleanPhone}) [${roleName}]`);
+  user.lastLoginAt = loginDate;
 
   return {
-    user: {
-      id: userId,
-      name: user.name,
-      email: user.email,
-      mobile: user.mobile,
-      role: roleName,
-      roleId: isSuperAdmin ? 'admin' : user.roleId?._id?.toString(),
-      branch: user.branchId ? { id: user.branchId._id, name: user.branchId.name, code: user.branchId.code } : null,
-      lastLoginAt: loginDate
-    },
+    user: formatAuthUser(user, isSuperAdmin),
     token
   };
 };
 
+/**
+ * 📧 Login with Email and Password
+ */
 export const loginUser = async ({ email, password }) => {
-  const cleanEmail = email.toLowerCase().trim();
+  const cleanEmail = String(email || '').toLowerCase().trim();
 
-  // 1. Check in SuperAdmin model first
   let user = await SuperAdmin.findOne({ email: cleanEmail });
   let isSuperAdmin = false;
 
   if (user) {
     isSuperAdmin = true;
   } else {
-    // 2. Check in User model
     user = await User.findOne({ email: cleanEmail }).populate('roleId').populate('branchId');
   }
 
@@ -202,45 +245,24 @@ export const loginUser = async ({ email, password }) => {
   }
 
   const now = new Date();
-  if (isSuperAdmin) {
-    await SuperAdmin.findByIdAndUpdate(user._id, { $set: { lastLoginAt: now } });
-  } else {
-    await User.findByIdAndUpdate(user._id, { $set: { lastLoginAt: now } });
-  }
+  const Model = isSuperAdmin ? SuperAdmin : User;
+  await Model.findByIdAndUpdate(user._id, { $set: { lastLoginAt: now } });
 
   const roleName = isSuperAdmin ? 'Admin' : (user.roleId?.name || 'User');
-  const userId = user._id.toString();
+  const token = generateAuthToken(user, roleName);
 
-  const token = jwt.sign(
-    {
-      id: userId,
-      userId: userId,
-      email: user.email,
-      role: roleName,
-      branchId: user.branchId?._id?.toString() || null
-    },
-    JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-  );
-
+  user.lastLoginAt = now;
   logger.info(`User logged in: ${user.email} (${roleName})`);
 
   return {
-    user: {
-      id: userId,
-      name: user.name,
-      email: user.email,
-      mobile: user.mobile,
-      role: roleName,
-      roleId: isSuperAdmin ? 'admin' : user.roleId?._id?.toString(),
-      branch: user.branchId ? { id: user.branchId._id, name: user.branchId.name, code: user.branchId.code } : null,
-      branchId: user.branchId?._id?.toString() || null,
-      lastLoginAt: now
-    },
+    user: formatAuthUser(user, isSuperAdmin),
     token
   };
 };
 
+/**
+ * 👑 Super Admin Token Generator
+ */
 export const generateSuperAdminToken = async () => {
   const superAdmin = await SuperAdmin.findOne();
   if (!superAdmin) {
@@ -249,43 +271,19 @@ export const generateSuperAdminToken = async () => {
     throw error;
   }
 
-  const userId = superAdmin._id.toString();
-  const token = jwt.sign(
-    {
-      id: userId,
-      userId: userId,
-      email: superAdmin.email,
-      role: 'Admin',
-      branchId: null
-    },
-    JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '30d' }
-  );
+  const token = generateAuthToken(superAdmin, 'Admin');
 
   return {
-    user: {
-      id: userId,
-      name: superAdmin.name,
-      email: superAdmin.email,
-      mobile: superAdmin.mobile,
-      role: 'Admin',
-      roleId: 'admin',
-      branch: null,
-      lastLoginAt: superAdmin.lastLoginAt || null
-    },
+    user: formatAuthUser(superAdmin, true),
     token
   };
 };
 
+/**
+ * 👤 Get Authenticated User Profile
+ */
 export const getProfile = async (userId) => {
-  let user = await SuperAdmin.findById(userId);
-  let isSuperAdmin = false;
-
-  if (user) {
-    isSuperAdmin = true;
-  } else {
-    user = await User.findById(userId).populate('roleId').populate('branchId');
-  }
+  const { user, isSuperAdmin } = await findUserById(userId);
 
   if (!user) {
     const error = new Error('User not found');
@@ -293,19 +291,12 @@ export const getProfile = async (userId) => {
     throw error;
   }
 
-  const roleName = isSuperAdmin ? 'Admin' : (user.roleId?.name || 'User');
-
-  return {
-    _id: user._id.toString(),
-    name: user.name,
-    email: user.email,
-    mobile: user.mobile,
-    role: roleName,
-    branch: user.branchId ? { id: user.branchId._id, name: user.branchId.name, code: user.branchId.code } : null,
-    lastLoginAt: user.lastLoginAt || null
-  };
+  return formatAuthUser(user, isSuperAdmin);
 };
 
+/**
+ * ✏️ Update User Profile
+ */
 export const updateProfile = async (userId, data) => {
   const updateData = {};
   if (data.name) updateData.name = data.name.trim();
@@ -330,26 +321,14 @@ export const updateProfile = async (userId, data) => {
     throw error;
   }
 
-  const roleName = isSuperAdmin ? 'Admin' : (user.roleId?.name || 'User');
-  const roleId = isSuperAdmin ? 'admin' : (user.roleId?._id?.toString() || user.roleId?.toString() || null);
-
-  return {
-    id: user._id.toString(),
-    _id: user._id.toString(),
-    name: user.name,
-    email: user.email,
-    mobile: user.mobile,
-    role: roleName,
-    roleName: roleName,
-    roleId: roleId,
-    branch: user.branchId ? { id: user.branchId._id, name: user.branchId.name, code: user.branchId.code } : null,
-    branchId: user.branchId?._id?.toString() || null,
-    lastLoginAt: user.lastLoginAt || null
-  };
+  return formatAuthUser(user, isSuperAdmin);
 };
 
+/**
+ * 🔑 Forgot Password Request
+ */
 export const requestPasswordReset = async (email) => {
-  const cleanEmail = email.toLowerCase().trim();
+  const cleanEmail = String(email || '').toLowerCase().trim();
   let user = await SuperAdmin.findOne({ email: cleanEmail });
   if (!user) {
     user = await User.findOne({ email: cleanEmail });
@@ -377,6 +356,9 @@ export const requestPasswordReset = async (email) => {
   return { message: 'Reset link sent successfully' };
 };
 
+/**
+ * 🔒 Complete Password Reset
+ */
 export const completePasswordReset = async ({ token, password }) => {
   let user = await SuperAdmin.findOne({
     resetToken: token,

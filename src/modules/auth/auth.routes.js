@@ -3,6 +3,7 @@ import {
   sendOtp,
   resendOtp,
   verifyOtp,
+  login,
   getSuperAdminToken,
   getMe,
   updateProfile,
@@ -18,11 +19,16 @@ router.post('/send-otp', sendOtp);
 router.post('/resend-otp', resendOtp);
 router.post('/verify-otp', verifyOtp);
 
-// Helper / Profile Routes
+// 📧 Standard Email + Password Login
+router.post('/login', login);
+
+// 👤 Profile & User Data Routes
+router.get('/me', authenticate, getMe);
+router.put('/profile', authenticate, updateProfile);
+
+// 🔑 Helper & Recovery Routes
 router.get('/superadmin-token', getSuperAdminToken);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
-router.get('/me', authenticate, getMe);
-router.put('/profile', authenticate, updateProfile);
 
 export default router;
