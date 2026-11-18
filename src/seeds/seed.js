@@ -65,19 +65,66 @@ async function seedDatabase() {
       name: 'Admin',
       description: 'System Administrator with full access across all branches and modules.',
       scope: 'all',
-      isSystem: true
+      isSystem: true,
+      permissionsList: [
+        'view_assigned_leads',
+        'view_all_leads',
+        'create_edit_leads',
+        'reassign_leads',
+        'approve_discounts',
+        'manage_team',
+        'export_reports'
+      ],
+      simplifiedPermissions: {
+        view_assigned_leads: true,
+        view_all_leads: true,
+        create_edit_leads: true,
+        reassign_leads: true,
+        approve_discounts: true,
+        manage_team: true,
+        export_reports: true
+      }
     },
     {
       name: 'Sales Manager',
       description: 'Branch head managing leads, quotes, discounts, and team performance.',
       scope: 'districts',
-      isSystem: true
+      isSystem: true,
+      permissionsList: [
+        'view_assigned_leads',
+        'view_all_leads',
+        'create_edit_leads',
+        'reassign_leads',
+        'approve_discounts'
+      ],
+      simplifiedPermissions: {
+        view_assigned_leads: true,
+        view_all_leads: true,
+        create_edit_leads: true,
+        reassign_leads: true,
+        approve_discounts: true,
+        manage_team: false,
+        export_reports: false
+      }
     },
     {
       name: 'Sales Executive',
       description: 'Field executive handling assigned customer leads and quotes.',
       scope: 'own',
-      isSystem: true
+      isSystem: true,
+      permissionsList: [
+        'view_assigned_leads',
+        'create_edit_leads'
+      ],
+      simplifiedPermissions: {
+        view_assigned_leads: true,
+        view_all_leads: false,
+        create_edit_leads: true,
+        reassign_leads: false,
+        approve_discounts: false,
+        manage_team: false,
+        export_reports: false
+      }
     }
   ]);
   console.log('✅ Roles created (Admin, Sales Manager, Sales Executive)');
@@ -100,7 +147,7 @@ async function seedDatabase() {
     });
 
     // Sales Manager
-    const mgrCanView = ['dashboard', 'leads', 'reassign', 'customers', 'follow_ups', 'quotations', 'reports', 'users', 'branches', 'catalogue'].includes(mod);
+    const mgrCanView = ['dashboard', 'leads', 'reassign', 'customers', 'follow_ups', 'quotations', 'reports', 'catalogue'].includes(mod);
     const mgrCanCreate = ['leads', 'customers', 'follow_ups', 'quotations'].includes(mod);
     await RolePermission.create({
       roleId: managerRole._id,

@@ -12,9 +12,30 @@ export const fetchAllRoles = async () => {
 
   if (roles.length === 0) {
     const defaultRoles = [
-      { name: 'Admin', description: 'System Administrator with branch and team management rights.', scope: 'all', isSystem: false },
-      { name: 'Sales Manager', description: 'Branch or territory manager with pipeline access.', scope: 'districts', isSystem: false },
-      { name: 'Sales Executive', description: 'Individual sales rep handling assigned leads.', scope: 'own', isSystem: false }
+      {
+        name: 'Admin',
+        description: 'System Administrator with branch and team management rights.',
+        scope: 'all',
+        isSystem: true,
+        permissionsList: ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts', 'manage_team', 'export_reports'],
+        simplifiedPermissions: { view_assigned_leads: true, view_all_leads: true, create_edit_leads: true, reassign_leads: true, approve_discounts: true, manage_team: true, export_reports: true }
+      },
+      {
+        name: 'Sales Manager',
+        description: 'Branch or territory manager with pipeline access.',
+        scope: 'districts',
+        isSystem: true,
+        permissionsList: ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts'],
+        simplifiedPermissions: { view_assigned_leads: true, view_all_leads: true, create_edit_leads: true, reassign_leads: true, approve_discounts: true, manage_team: false, export_reports: false }
+      },
+      {
+        name: 'Sales Executive',
+        description: 'Individual sales rep handling assigned leads.',
+        scope: 'own',
+        isSystem: true,
+        permissionsList: ['view_assigned_leads', 'create_edit_leads'],
+        simplifiedPermissions: { view_assigned_leads: true, view_all_leads: false, create_edit_leads: true, reassign_leads: false, approve_discounts: false, manage_team: false, export_reports: false }
+      }
     ];
 
     for (const dr of defaultRoles) {
@@ -51,6 +72,23 @@ export const fetchAllRoles = async () => {
       }
     }
     roles = await Role.find().sort({ createdAt: 1 }).lean();
+  }
+
+  // Ensure all existing roles in MongoDB have permissionsList populated
+  for (const r of roles) {
+    if (!Array.isArray(r.permissionsList) || r.permissionsList.length === 0) {
+      let defaultPerms = [];
+      const norm = (r.name || '').toLowerCase();
+      if (norm.includes('admin')) {
+        defaultPerms = ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts', 'manage_team', 'export_reports'];
+      } else if (norm.includes('manager')) {
+        defaultPerms = ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts'];
+      } else {
+        defaultPerms = ['view_assigned_leads', 'create_edit_leads'];
+      }
+      r.permissionsList = defaultPerms;
+      Role.findByIdAndUpdate(r._id, { $set: { permissionsList: defaultPerms } }).catch(() => {});
+    }
   }
 
   const results = await Promise.all(

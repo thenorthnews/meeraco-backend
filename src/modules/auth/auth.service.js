@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { User, SuperAdmin, Role, RolePermission } from '../../models/index.js';
+import { User, SuperAdmin, Role } from '../../models/index.js';
 import { sendOTPEmail } from '../../helpers/email.helper.js';
 import logger from '../../helpers/logger.js';
 
@@ -50,94 +50,80 @@ export const findUserById = async (userId) => {
 };
 
 /**
- * Compute user permissions list based on role and database RolePermissions
+ * Fetch permissionsList directly from the Role table in MongoDB
  */
-export const getUserPermissions = async (user, isSuperAdmin = false) => {
+export const getUserPermissionsList = async (user, isSuperAdmin = false) => {
+  // If Super Admin
   if (isSuperAdmin) {
+    const adminRole = await Role.findOne({ name: 'Admin' }).lean();
+    if (Array.isArray(adminRole?.permissionsList) && adminRole.permissionsList.length > 0) {
+      return adminRole.permissionsList;
+    }
     return [
-      'dashboard.view',
-      'leads.view', 'leads.create', 'leads.edit', 'leads.delete', 'leads.export',
-      'reassign.view', 'reassign.edit',
-      'customers.view', 'customers.create', 'customers.edit', 'customers.delete', 'customers.export',
-      'follow_ups.view', 'follow_ups.create', 'follow_ups.edit', 'follow_ups.delete', 'follow_ups.export',
-      'quotations.view', 'quotations.create', 'quotations.edit', 'quotations.delete', 'quotations.export',
-      'reports.view', 'reports.export',
-      'users.view', 'users.create', 'users.edit', 'users.delete', 'users.export',
-      'roles.view', 'roles.create', 'roles.edit', 'roles.delete',
-      'branches.view', 'branches.create', 'branches.edit', 'branches.delete',
-      'lead_setup.view', 'lead_setup.edit',
-      'assignment.view', 'assignment.edit',
-      'import.create',
-      'catalogue.view', 'catalogue.create', 'catalogue.edit', 'catalogue.delete', 'catalogue.export',
-      'quotation_settings.view', 'quotation_settings.edit',
-      'reminder_settings.view', 'reminder_settings.edit',
-      'report_access.view', 'report_access.edit',
-      'integration.view', 'integration.edit',
-      'audit.view',
-      'mobile_access.view', 'mobile_access.edit',
-      'general_settings.view', 'general_settings.edit',
-      'manage_team', 'reassign_leads', 'export_reports', 'create_edit_leads', 'approve_discounts', 'view_all_leads'
+      'view_assigned_leads',
+      'view_all_leads',
+      'create_edit_leads',
+      'reassign_leads',
+      'approve_discounts',
+      'manage_team',
+      'export_reports'
     ];
   }
 
-  const roleName = String(user?.roleId?.name || user?.role || '').trim().toLowerCase();
-  if (roleName === 'admin' || roleName === 'super admin' || user?.email === 'owner@meeraco.demo') {
-    return getUserPermissions(user, true);
+  let roleDoc = null;
+  const roleId = user?.roleId?._id || (mongoose.isValidObjectId(user?.roleId) ? user?.roleId : null);
+
+  // 1. Fetch from Role table by roleId
+  if (roleId) {
+    roleDoc = await Role.findById(roleId).lean();
   }
 
-  const roleId = user?.roleId?._id || user?.roleId;
+  // 2. Fetch by populated roleId name
+  if (!roleDoc && user?.roleId?.name) {
+    roleDoc = await Role.findOne({ name: new RegExp(`^${user.roleId.name}$`, 'i') }).lean();
+  }
 
-  // 1. Query RolePermission collection if available
-  if (roleId && mongoose.isValidObjectId(roleId)) {
-    const rolePerms = await RolePermission.find({ roleId }).lean();
-    if (rolePerms && rolePerms.length > 0) {
-      const perms = [];
-      rolePerms.forEach(rp => {
-        if (rp.canView) perms.push(`${rp.module}.view`);
-        if (rp.canCreate) perms.push(`${rp.module}.create`);
-        if (rp.canEdit) perms.push(`${rp.module}.edit`);
-        if (rp.canDelete) perms.push(`${rp.module}.delete`);
-        if (rp.canExport) perms.push(`${rp.module}.export`);
-      });
+  // 3. Fetch by role string name
+  if (!roleDoc && typeof user?.role === 'string') {
+    roleDoc = await Role.findOne({ name: new RegExp(`^${user.role}$`, 'i') }).lean();
+  }
 
-      const roleDoc = await Role.findById(roleId).lean();
-      if (Array.isArray(roleDoc?.permissionsList)) {
-        roleDoc.permissionsList.forEach(p => {
-          if (!perms.includes(p)) perms.push(p);
-        });
-      }
-
-      if (perms.length > 0) {
-        return perms;
-      }
+  // 4. Return permissionsList directly from the Role document in MongoDB
+  if (roleDoc) {
+    if (Array.isArray(roleDoc.permissionsList) && roleDoc.permissionsList.length > 0) {
+      return roleDoc.permissionsList;
+    }
+    if (roleDoc.simplifiedPermissions && typeof roleDoc.simplifiedPermissions === 'object') {
+      const activeKeys = Object.keys(roleDoc.simplifiedPermissions).filter(k => Boolean(roleDoc.simplifiedPermissions[k]));
+      if (activeKeys.length > 0) return activeKeys;
     }
   }
 
-  // 2. Default fallbacks
-  if (roleName.includes('manager')) {
+  // Fallback defaults if role in MongoDB doesn't have permissionsList populated
+  const roleName = String(roleDoc?.name || user?.roleId?.name || user?.role || '').trim().toLowerCase();
+  if (roleName.includes('admin') || roleName.includes('owner')) {
     return [
-      'dashboard.view',
-      'leads.view', 'leads.create', 'leads.edit', 'leads.export',
-      'reassign.view', 'reassign.edit',
-      'customers.view', 'customers.create', 'customers.edit', 'customers.export',
-      'follow_ups.view', 'follow_ups.create', 'follow_ups.edit',
-      'quotations.view', 'quotations.create', 'quotations.edit', 'quotations.export',
-      'reports.view', 'reports.export',
-      'import.create',
-      'catalogue.view',
-      'reassign_leads', 'export_reports', 'create_edit_leads', 'view_all_leads'
+      'view_assigned_leads',
+      'view_all_leads',
+      'create_edit_leads',
+      'reassign_leads',
+      'approve_discounts',
+      'manage_team',
+      'export_reports'
     ];
   }
-
-  // Sales Executive fallback
+  if (roleName.includes('manager')) {
+    return [
+      'view_assigned_leads',
+      'view_all_leads',
+      'create_edit_leads',
+      'reassign_leads',
+      'approve_discounts'
+    ];
+  }
   return [
-    'dashboard.view',
-    'leads.view', 'leads.create', 'leads.edit',
-    'customers.view', 'customers.create', 'customers.edit',
-    'follow_ups.view', 'follow_ups.create', 'follow_ups.edit',
-    'quotations.view', 'quotations.create', 'quotations.edit',
-    'catalogue.view',
-    'create_edit_leads', 'view_assigned_leads'
+    'view_assigned_leads',
+    'create_edit_leads'
   ];
 };
 
@@ -145,7 +131,7 @@ export const getUserPermissions = async (user, isSuperAdmin = false) => {
  * Standardized User Data Formatter (Single source of truth for all auth responses)
  * Removes redundant/duplicate keys
  */
-export const formatAuthUser = (user, isSuperAdmin = false, permissions = []) => {
+export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = []) => {
   if (!user) return null;
 
   const roleName = isSuperAdmin
@@ -165,6 +151,7 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissions = []) => 
     : null;
 
   const userId = (user._id || user.id).toString();
+  const perms = Array.isArray(permissionsList) ? permissionsList : [];
 
   return {
     _id: userId,
@@ -174,7 +161,8 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissions = []) => 
     role: roleName,
     roleId,
     branch: branchData,
-    permissions: Array.isArray(permissions) ? permissions : [],
+    permissionsList: perms,
+    permissions: perms,
     lastLoginAt: user.lastLoginAt || null
   };
 };
@@ -302,13 +290,14 @@ export const verifyPhoneOtp = async (rawPhone, otp) => {
 
   const roleName = isSuperAdmin ? 'Admin' : (user.roleId?.name || 'User');
   const token = generateAuthToken(user, roleName);
-  const permissions = await getUserPermissions(user, isSuperAdmin);
+  const permissionsList = await getUserPermissionsList(user, isSuperAdmin);
 
   user.lastLoginAt = loginDate;
 
   return {
-    user: formatAuthUser(user, isSuperAdmin, permissions),
-    permissions,
+    user: formatAuthUser(user, isSuperAdmin, permissionsList),
+    permissionsList,
+    permissions: permissionsList,
     token
   };
 };
@@ -347,14 +336,15 @@ export const loginUser = async ({ email, password }) => {
 
   const roleName = isSuperAdmin ? 'Admin' : (user.roleId?.name || 'User');
   const token = generateAuthToken(user, roleName);
-  const permissions = await getUserPermissions(user, isSuperAdmin);
+  const permissionsList = await getUserPermissionsList(user, isSuperAdmin);
 
   user.lastLoginAt = now;
   logger.info(`User logged in: ${user.email} (${roleName})`);
 
   return {
-    user: formatAuthUser(user, isSuperAdmin, permissions),
-    permissions,
+    user: formatAuthUser(user, isSuperAdmin, permissionsList),
+    permissionsList,
+    permissions: permissionsList,
     token
   };
 };
@@ -371,8 +361,8 @@ export const getProfile = async (userId) => {
     throw error;
   }
 
-  const permissions = await getUserPermissions(user, isSuperAdmin);
-  return formatAuthUser(user, isSuperAdmin, permissions);
+  const permissionsList = await getUserPermissionsList(user, isSuperAdmin);
+  return formatAuthUser(user, isSuperAdmin, permissionsList);
 };
 
 /**
@@ -402,6 +392,6 @@ export const updateProfile = async (userId, data) => {
     throw error;
   }
 
-  const permissions = await getUserPermissions(user, isSuperAdmin);
-  return formatAuthUser(user, isSuperAdmin, permissions);
+  const permissionsList = await getUserPermissionsList(user, isSuperAdmin);
+  return formatAuthUser(user, isSuperAdmin, permissionsList);
 };
