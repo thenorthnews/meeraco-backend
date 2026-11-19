@@ -4,12 +4,10 @@ import { createTaskSchema, updateTaskSchema, completeTaskSchema } from './task.v
 
 export const getTasks = async (req, res) => {
   try {
-    const { leadId, customerId, status, ownerId } = req.query;
+    const { leadId, status } = req.query;
     const tasks = await taskService.fetchTasks({
       leadId,
-      customerId,
       status,
-      ownerId,
       user: req.user
     });
     return ok(res, 'Tasks fetched successfully', tasks);

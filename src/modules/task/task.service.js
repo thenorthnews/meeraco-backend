@@ -1,34 +1,24 @@
 import mongoose from 'mongoose';
-import { Task, Lead, Customer, User } from '../../models/index.js';
+import { Task, Lead, User } from '../../models/index.js';
 import { recordActivity } from '../lead/lead.service.js';
 
-export const fetchTasks = async ({ leadId, customerId, status, ownerId, user = null }) => {
+export const fetchTasks = async ({ leadId, status, user = null }) => {
   const query = {};
 
   if (leadId && mongoose.Types.ObjectId.isValid(leadId)) {
     query.leadId = leadId;
   }
-  if (customerId && mongoose.Types.ObjectId.isValid(customerId)) {
-    query.customerId = customerId;
-  }
   if (status) {
     query.status = status;
   }
-  if (ownerId && mongoose.Types.ObjectId.isValid(ownerId)) {
-    query.ownerId = ownerId;
-  }
 
   const tasks = await Task.find(query)
-    .populate('leadId', 'name company phone city state stage')
-    .populate('customerId', 'companyName name phone')
-    .populate('ownerId', 'name email role')
+    .populate('leadId', 'name company phone city state stage assignedToId ownerId')
     .sort({ dueAt: 1 })
     .lean();
 
   return tasks.map(t => {
     const leadObj = t.leadId;
-    const custObj = t.customerId;
-    const ownerObj = t.ownerId;
 
     return {
       _id: t._id.toString(),
@@ -48,16 +38,6 @@ export const fetchTasks = async ({ leadId, customerId, status, ownerId, user = n
         phone: leadObj.phone,
         stage: leadObj.stage
       } : null,
-      customerId: custObj?._id ? custObj._id.toString() : (t.customerId ? String(t.customerId) : null),
-      customer: custObj ? {
-        id: custObj._id.toString(),
-        name: custObj.name || custObj.companyName
-      } : null,
-      ownerId: ownerObj?._id ? ownerObj._id.toString() : (t.ownerId ? String(t.ownerId) : null),
-      owner: ownerObj ? {
-        id: ownerObj._id.toString(),
-        name: ownerObj.name
-      } : null,
       createdAt: t.createdAt ? new Date(t.createdAt).toISOString() : new Date().toISOString()
     };
   });
@@ -72,8 +52,6 @@ export const fetchTaskById = async (id) => {
 
   const task = await Task.findById(id)
     .populate('leadId', 'name company phone stage')
-    .populate('customerId', 'companyName name')
-    .populate('ownerId', 'name email')
     .lean();
 
   if (!task) {
@@ -82,34 +60,33 @@ export const fetchTaskById = async (id) => {
     throw error;
   }
 
+  const leadObj = task.leadId;
+
   return {
-    ...task,
     _id: task._id.toString(),
-    id: task._id.toString()
+    id: task._id.toString(),
+    type: task.type,
+    title: task.title,
+    notes: task.notes || '',
+    dueAt: task.dueAt ? new Date(task.dueAt).toISOString() : null,
+    doneAt: task.doneAt ? new Date(task.doneAt).toISOString() : null,
+    outcome: task.outcome || '',
+    status: task.status || 'Pending',
+    leadId: leadObj?._id ? leadObj._id.toString() : (task.leadId ? String(task.leadId) : null),
+    lead: leadObj ? {
+      id: leadObj._id.toString(),
+      name: leadObj.name,
+      company: leadObj.company,
+      phone: leadObj.phone,
+      stage: leadObj.stage
+    } : null,
+    createdAt: task.createdAt ? new Date(task.createdAt).toISOString() : new Date().toISOString()
   };
 };
 
 export const createNewTask = async (data, user = null) => {
-  let effectiveOwnerId = data.ownerId || null;
-
-  // If leadId is provided, get owner from lead if not specified
-  if (data.leadId && mongoose.Types.ObjectId.isValid(data.leadId)) {
-    const lead = await Lead.findById(data.leadId).select('assignedToId ownerId name company');
-    if (lead) {
-      if (!effectiveOwnerId) {
-        effectiveOwnerId = lead.assignedToId || lead.ownerId;
-      }
-    }
-  }
-
-  if (!effectiveOwnerId && user) {
-    effectiveOwnerId = user._id || user.id;
-  }
-
   const task = await Task.create({
     leadId: data.leadId && mongoose.Types.ObjectId.isValid(data.leadId) ? data.leadId : null,
-    customerId: data.customerId && mongoose.Types.ObjectId.isValid(data.customerId) ? data.customerId : null,
-    ownerId: effectiveOwnerId && mongoose.Types.ObjectId.isValid(effectiveOwnerId) ? effectiveOwnerId : null,
     createdById: user?._id || user?.id || null,
     type: data.type || 'Call',
     title: data.title.trim(),
@@ -142,8 +119,6 @@ export const createNewTask = async (data, user = null) => {
     dueAt: task.dueAt.toISOString(),
     status: task.status,
     leadId: task.leadId ? task.leadId.toString() : null,
-    customerId: task.customerId ? task.customerId.toString() : null,
-    ownerId: task.ownerId ? task.ownerId.toString() : null,
     createdAt: task.createdAt.toISOString()
   };
 };
@@ -164,10 +139,10 @@ export const updateTaskContent = async (id, data, user = null) => {
 
   if (data.type) task.type = data.type;
   if (data.title) task.title = data.title.trim();
-  if (data.notes !== undefined) task.notes = data.notes.trim();
+  if (data.notes !== undefined) task.notes = (data.notes || '').trim();
   if (data.dueAt) task.dueAt = new Date(data.dueAt);
   if (data.status) task.status = data.status;
-  if (data.outcome !== undefined) task.outcome = data.outcome;
+  if (data.outcome !== undefined) task.outcome = (data.outcome || '').trim();
   if (data.doneAt !== undefined) task.doneAt = data.doneAt ? new Date(data.doneAt) : null;
 
   await task.save();
@@ -183,7 +158,7 @@ export const updateTaskContent = async (id, data, user = null) => {
     outcome: task.outcome,
     status: task.status,
     leadId: task.leadId ? task.leadId.toString() : null,
-    customerId: task.customerId ? task.customerId.toString() : null
+    createdAt: task.createdAt.toISOString()
   };
 };
 
@@ -201,13 +176,12 @@ export const completeTaskWithOutcome = async (id, outcome, user = null) => {
     throw error;
   }
 
-  task.outcome = String(outcome || '').trim();
+  task.outcome = outcome.trim();
   task.doneAt = new Date();
   task.status = 'Completed';
 
   await task.save();
 
-  // Log activity on lead if linked
   if (task.leadId) {
     try {
       await recordActivity({
@@ -218,20 +192,26 @@ export const completeTaskWithOutcome = async (id, outcome, user = null) => {
         user
       });
     } catch (err) {
-      console.warn('Lead activity log on follow-up complete note:', err.message);
+      console.warn('Lead activity log on follow-up completion:', err.message);
     }
   }
 
   return {
     _id: task._id.toString(),
     id: task._id.toString(),
-    status: task.status,
+    type: task.type,
+    title: task.title,
+    notes: task.notes,
+    dueAt: task.dueAt.toISOString(),
     doneAt: task.doneAt.toISOString(),
-    outcome: task.outcome
+    outcome: task.outcome,
+    status: task.status,
+    leadId: task.leadId ? task.leadId.toString() : null,
+    createdAt: task.createdAt.toISOString()
   };
 };
 
-export const removeTask = async (id) => {
+export const removeTask = async (id, user = null) => {
   if (!mongoose.Types.ObjectId.isValid(id)) {
     const error = new Error('Invalid task ID');
     error.statusCode = 400;
@@ -245,5 +225,5 @@ export const removeTask = async (id) => {
     throw error;
   }
 
-  return { message: 'Task deleted successfully' };
+  return { success: true, message: 'Follow-up removed successfully' };
 };

@@ -9,18 +9,6 @@ const taskSchema = new mongoose.Schema({
     default: null,
     set: sanitizeObjectId
   },
-  customerId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Customer',
-    default: null,
-    set: sanitizeObjectId
-  },
-  ownerId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    default: null,
-    set: sanitizeObjectId
-  },
   createdById: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
@@ -65,8 +53,6 @@ const taskSchema = new mongoose.Schema({
 });
 
 taskSchema.index({ leadId: 1, dueAt: 1 });
-taskSchema.index({ customerId: 1 });
-taskSchema.index({ ownerId: 1, dueAt: 1 });
 taskSchema.index({ status: 1 });
 
 const Task = mongoose.models.Task || mongoose.model('Task', taskSchema);
