@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 
 const sanitizeObjectId = v => (v && /^[0-9a-fA-F]{24}$/.test(String(v?._id || v?.id || v))) ? v : null;
 
-const taskSchema = new mongoose.Schema({
+const followUpSchema = new mongoose.Schema({
   leadId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Lead',
@@ -22,7 +22,7 @@ const taskSchema = new mongoose.Schema({
   },
   title: {
     type: String,
-    required: [true, 'Task title is required'],
+    required: [true, 'Follow-up title is required'],
     trim: true
   },
   notes: {
@@ -49,13 +49,15 @@ const taskSchema = new mongoose.Schema({
     default: 'Pending'
   }
 }, {
-  timestamps: true
+  timestamps: true,
+  collection: 'followups'
 });
 
-taskSchema.index({ leadId: 1, dueAt: 1 });
-taskSchema.index({ status: 1 });
+followUpSchema.index({ leadId: 1, dueAt: 1 });
+followUpSchema.index({ status: 1 });
+followUpSchema.index({ dueAt: 1 });
 
-const Task = mongoose.models.Task || mongoose.model('Task', taskSchema);
+const FollowUp = mongoose.models.FollowUp || mongoose.model('FollowUp', followUpSchema);
 
-export default Task;
-export { Task };
+export default FollowUp;
+export { FollowUp };

@@ -11,4 +11,4 @@ export { GeneralSetting } from './settings.model.js';
 export { LeadMaster } from './leadMaster.model.js';
 export { AssignmentRule } from './assignmentRule.model.js';
 export { Notification } from './notification.model.js';
-export { Task } from './task.model.js';
+export { FollowUp } from './followUp.model.js';

@@ -1,10 +1,10 @@
 import Joi from 'joi';
 
-export const createTaskSchema = Joi.object({
+export const createFollowUpSchema = Joi.object({
   leadId: Joi.string().allow('', null),
   type: Joi.string().valid('Call', 'Visit', 'Meeting', 'Email', 'Follow-up', 'Other').default('Call'),
   title: Joi.string().trim().required().messages({
-    'any.required': 'Follow-up task title is required'
+    'any.required': 'Follow-up title is required'
   }),
   notes: Joi.string().allow('', null),
   dueAt: Joi.date().iso().required().messages({
@@ -12,7 +12,7 @@ export const createTaskSchema = Joi.object({
   })
 }).unknown(false);
 
-export const updateTaskSchema = Joi.object({
+export const updateFollowUpSchema = Joi.object({
   leadId: Joi.string().allow('', null),
   type: Joi.string().valid('Call', 'Visit', 'Meeting', 'Email', 'Follow-up', 'Other'),
   title: Joi.string().trim(),
@@ -23,7 +23,7 @@ export const updateTaskSchema = Joi.object({
   status: Joi.string().valid('Pending', 'Completed', 'Overdue', 'Cancelled')
 }).unknown(false);
 
-export const completeTaskSchema = Joi.object({
+export const completeFollowUpSchema = Joi.object({
   outcome: Joi.string().trim().required().messages({
     'any.required': 'Outcome is required to complete follow-up'
   })
