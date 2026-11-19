@@ -158,6 +158,7 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [])
     name: user.name || '',
     email: user.email || '',
     mobile: user.mobile || '',
+    avatar: user.avatar || '',
     role: roleName,
     roleId,
     branch: branchData,
@@ -373,6 +374,7 @@ export const updateProfile = async (userId, data) => {
   const updateData = {};
   if (data.name) updateData.name = data.name.trim();
   if (data.mobile || data.phone) updateData.mobile = (data.mobile || data.phone).trim();
+  if (typeof data.avatar !== 'undefined') updateData.avatar = data.avatar;
   if (data.password && data.password.trim()) {
     updateData.password = await bcrypt.hash(data.password, 10);
   }

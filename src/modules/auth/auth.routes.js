@@ -5,7 +5,8 @@ import {
   verifyOtp,
   login,
   getMe,
-  updateProfile
+  updateProfile,
+  uploadAvatar
 } from './auth.controller.js';
 import { authenticate } from '../../middleware/auth.js';
 
@@ -22,5 +23,6 @@ router.post('/login', login);
 // 👤 Profile & User Data Routes
 router.get('/me', authenticate, getMe);
 router.put('/profile', authenticate, updateProfile);
+router.post('/upload-avatar', authenticate, uploadAvatar);
 
 export default router;

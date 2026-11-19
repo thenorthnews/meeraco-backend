@@ -1,6 +1,12 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { ok, unauthorized, notFound, badRequest, serverError } from '../../helpers/response.helper.js';
 import * as authService from './auth.service.js';
 import { loginSchema } from './auth.validation.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 /**
  * Common Error Handler for Auth Controller
@@ -81,5 +87,56 @@ export const updateProfile = async (req, res) => {
     return ok(res, 'Profile updated successfully', updated);
   } catch (error) {
     return handleAuthError(res, error, 'Failed to update profile');
+  }
+};
+
+/**
+ * 📷 Upload Profile Picture / Avatar to public/uploads
+ */
+export const uploadAvatar = async (req, res) => {
+  try {
+    const image = req.body?.image || req.body?.base64 || req.body?.avatar;
+    if (!image) {
+      return badRequest(res, 'Image data is required');
+    }
+
+    let ext = 'png';
+    let base64Data = image;
+    if (image.startsWith('data:')) {
+      const match = image.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+      if (match) {
+        ext = match[1] === 'jpeg' ? 'jpg' : match[1];
+        base64Data = match[2];
+      }
+    }
+
+    const userId = req.user?.id || req.user?._id || 'profile';
+    const cleanFilename = `avatar-${userId}-${Date.now()}.${ext}`;
+    const buffer = Buffer.from(base64Data, 'base64');
+
+    // 1. Save to Backend public/uploads
+    const backendUploads = path.join(__dirname, '../../../public/uploads');
+    if (!fs.existsSync(backendUploads)) {
+      fs.mkdirSync(backendUploads, { recursive: true });
+    }
+    fs.writeFileSync(path.join(backendUploads, cleanFilename), buffer);
+
+    // 2. Also save to Frontend public/uploads for direct serving
+    const frontendUploads = path.resolve(__dirname, '../../../../Frontend/meeraco-frontend/public/uploads');
+    if (fs.existsSync(path.dirname(frontendUploads))) {
+      if (!fs.existsSync(frontendUploads)) {
+        fs.mkdirSync(frontendUploads, { recursive: true });
+      }
+      fs.writeFileSync(path.join(frontendUploads, cleanFilename), buffer);
+    }
+
+    const avatarUrl = `/uploads/${cleanFilename}`;
+    if (req.user?.id || req.user?._id) {
+      await authService.updateProfile(req.user.id || req.user._id, { avatar: avatarUrl });
+    }
+
+    return ok(res, 'Profile picture uploaded successfully', { url: avatarUrl, avatar: avatarUrl });
+  } catch (error) {
+    return serverError(res, 'Failed to upload profile picture', error);
   }
 };

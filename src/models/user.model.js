@@ -22,6 +22,10 @@ const userSchema = new mongoose.Schema({
     required: [true, 'Mobile number is required'],
     trim: true
   },
+  avatar: {
+    type: String,
+    default: ''
+  },
   roleId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Role',
