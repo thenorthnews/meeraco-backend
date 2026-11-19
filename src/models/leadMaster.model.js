@@ -4,7 +4,7 @@ const leadMasterSchema = new mongoose.Schema({
   type: {
     type: String,
     required: true,
-    enum: ['stages', 'sources', 'priorities', 'lossReasons', 'stage', 'source', 'priority', 'lossReason'],
+    enum: ['stages', 'sources', 'priorities', 'lossReasons', 'stage', 'source', 'priority', 'lossReason', 'status', 'statuses'],
     index: true
   },
   name: {

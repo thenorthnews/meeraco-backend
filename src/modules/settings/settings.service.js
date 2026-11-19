@@ -56,21 +56,28 @@ export const saveGeneralSettings = async (data) => {
 const normalizeMasterType = (t) => {
   if (!t) return null;
   const s = String(t).toLowerCase();
-  if (s === 'stage' || s === 'stages') return 'stages';
+  if (s === 'stage' || s === 'stages' || s === 'status' || s === 'statuses') return 'status';
   if (s === 'source' || s === 'sources') return 'sources';
   if (s === 'priority' || s === 'priorities') return 'priorities';
   if (s === 'lossreason' || s === 'lossreasons' || s === 'loss_reason' || s === 'loss_reasons') return 'lossReasons';
   return s;
 };
 
+const getTypeFilter = (type) => {
+  if (type === 'status' || type === 'stages') {
+    return ['status', 'statuses', 'stage', 'stages'];
+  }
+  return [type, type.slice(0, -1)];
+};
+
 const DEFAULT_MASTERS = [
-  // Stages
-  { type: 'stages', name: 'New', color: 'blue', order: 0, isSystem: false },
-  { type: 'stages', name: 'Contacted', color: 'amber', order: 1, isSystem: false },
-  { type: 'stages', name: 'Qualified', color: 'purple', order: 2, isSystem: false },
-  { type: 'stages', name: 'Negotiation', color: 'orange', order: 3, isSystem: false },
-  { type: 'stages', name: 'Won', color: 'emerald', order: 4, isSystem: true },
-  { type: 'stages', name: 'Lost', color: 'rose', order: 5, isSystem: true },
+  // Status
+  { type: 'status', name: 'New', color: 'blue', order: 0, isSystem: false },
+  { type: 'status', name: 'Contacted', color: 'amber', order: 1, isSystem: false },
+  { type: 'status', name: 'Qualified', color: 'purple', order: 2, isSystem: false },
+  { type: 'status', name: 'Negotiation', color: 'orange', order: 3, isSystem: false },
+  { type: 'status', name: 'Won', color: 'emerald', order: 4, isSystem: true },
+  { type: 'status', name: 'Lost', color: 'rose', order: 5, isSystem: true },
   // Sources
   { type: 'sources', name: 'Website', color: 'blue', order: 0, isSystem: false },
   { type: 'sources', name: 'Phone', color: 'emerald', order: 1, isSystem: false },
@@ -96,6 +103,12 @@ export const seedDefaultLeadMastersIfEmpty = async () => {
     } catch (err) {
       console.warn('Default lead masters seed note:', err.message);
     }
+  } else {
+    try {
+      await LeadMaster.updateMany({ type: { $in: ['stages', 'stage'] } }, { $set: { type: 'status' } });
+    } catch (err) {
+      // ignore
+    }
   }
 };
 
@@ -104,7 +117,7 @@ export const fetchLeadMasters = async (rawType) => {
   const type = normalizeMasterType(rawType);
 
   if (type) {
-    const list = await LeadMaster.find({ type: { $in: [type, type.slice(0, -1)] } })
+    const list = await LeadMaster.find({ type: { $in: getTypeFilter(type) } })
       .sort({ order: 1, createdAt: 1 })
       .lean();
     return list.map(item => ({
@@ -123,6 +136,7 @@ export const fetchLeadMasters = async (rawType) => {
     .lean();
 
   const grouped = {
+    status: [],
     stages: [],
     sources: [],
     priorities: [],
@@ -131,15 +145,19 @@ export const fetchLeadMasters = async (rawType) => {
 
   all.forEach(item => {
     const t = normalizeMasterType(item.type);
-    if (grouped[t]) {
-      grouped[t].push({
-        _id: item._id.toString(),
-        name: item.name,
-        color: item.color || 'grey',
-        order: item.order ?? 0,
-        active: item.active !== false,
-        isSystem: Boolean(item.isSystem)
-      });
+    const mapped = {
+      _id: item._id.toString(),
+      name: item.name,
+      color: item.color || 'grey',
+      order: item.order ?? 0,
+      active: item.active !== false,
+      isSystem: Boolean(item.isSystem)
+    };
+    if (t === 'status') {
+      grouped.status.push(mapped);
+      grouped.stages.push(mapped);
+    } else if (grouped[t]) {
+      grouped[t].push(mapped);
     }
   });
 
@@ -161,7 +179,7 @@ export const createLeadMaster = async ({ type: rawType, name, color }) => {
 
   const cleanName = name.trim();
   const existing = await LeadMaster.findOne({
-    type: { $in: [type, type.slice(0, -1)] },
+    type: { $in: getTypeFilter(type) },
     name: new RegExp(`^${cleanName}$`, 'i')
   });
 
@@ -171,7 +189,7 @@ export const createLeadMaster = async ({ type: rawType, name, color }) => {
     throw error;
   }
 
-  const maxOrderDoc = await LeadMaster.findOne({ type: { $in: [type, type.slice(0, -1)] } }).sort({ order: -1 });
+  const maxOrderDoc = await LeadMaster.findOne({ type: { $in: getTypeFilter(type) } }).sort({ order: -1 });
   const nextOrder = (maxOrderDoc?.order ?? -1) + 1;
 
   const doc = await LeadMaster.create({
