@@ -6,12 +6,9 @@ export const authenticate = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
     const secret = process.env.JWT_SECRET || 'meeraco-crm-super-secret-key-2026';
-
-    // 1. Bearer token is strictly required
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return unauthorized(res, 'Authentication token missing or invalid');
     }
-
     const token = authHeader.split(' ')[1];
     let decoded;
     try {
@@ -21,11 +18,7 @@ export const authenticate = async (req, res, next) => {
     }
 
     const userId = decoded.userId || decoded.id;
-
-    // Check in User model
     let user = await User.findById(userId).populate('roleId').populate('branchId').lean();
-
-    // If not found in User, check in SuperAdmin model
     if (!user) {
       const superAdmin = await SuperAdmin.findById(userId).lean();
       if (superAdmin) {
