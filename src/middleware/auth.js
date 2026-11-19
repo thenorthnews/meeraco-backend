@@ -7,71 +7,51 @@ export const authenticate = async (req, res, next) => {
     const authHeader = req.headers.authorization;
     const secret = process.env.JWT_SECRET || 'meeraco-crm-super-secret-key-2026';
 
-    // 1. If Bearer token is provided, verify it
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      try {
-        const decoded = jwt.verify(token, secret);
-        const userId = decoded.userId || decoded.id;
-
-        // Check in User model
-        let user = await User.findById(userId).populate('roleId').populate('branchId').lean();
-
-        // If not found in User, check in SuperAdmin model
-        if (!user) {
-          const superAdmin = await SuperAdmin.findById(userId).lean();
-          if (superAdmin) {
-            user = {
-              ...superAdmin,
-              id: superAdmin._id.toString(),
-              role: 'Admin' || 'admin',
-              roleId: { name: 'Admin' || 'admin', scope: 'all' }
-            };
-          }
-        }
-
-        if (user) {
-          if (!user.active && user.role !== 'admin' && user.role !== 'Admin') {
-            return forbidden(res, 'User account has been deactivated. Please contact administrator.');
-          }
-
-          req.user = user;
-          req.user.id = user._id ? user._id.toString() : user.id;
-          req.user.role = user.roleId?.name || user.role || 'User';
-          req.user.roleName = user.roleId?.name || user.role || 'User';
-          req.user.branchId = user.branchId?._id || user.branchId || null;
-          return next();
-        }
-      } catch (tokenErr) {
-        // Token was invalid or expired - proceed to Super Admin fallback below
-      }
+    // 1. Bearer token is strictly required
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return unauthorized(res, 'Authentication token missing or invalid');
     }
 
-    // 2. Admin / Super Admin fallback:
-    // Admin ko mandatory token validation ki need nahi hai
-    // Development me ya x-user-role Admin hone par auto-authorize
-    const userRoleHeader = req.headers['x-user-role'];
-    const isSuperAdminRequested =
-      !userRoleHeader ||
-      userRoleHeader === 'admin' ||
-      userRoleHeader === 'Admin' ||
-      process.env.NODE_ENV !== 'production';
+    const token = authHeader.split(' ')[1];
+    let decoded;
+    try {
+      decoded = jwt.verify(token, secret);
+    } catch (tokenErr) {
+      return unauthorized(res, 'Invalid or expired authentication token');
+    }
 
-    if (isSuperAdminRequested) {
-      const superAdmin = await SuperAdmin.findOne().lean();
+    const userId = decoded.userId || decoded.id;
+
+    // Check in User model
+    let user = await User.findById(userId).populate('roleId').populate('branchId').lean();
+
+    // If not found in User, check in SuperAdmin model
+    if (!user) {
+      const superAdmin = await SuperAdmin.findById(userId).lean();
       if (superAdmin) {
-        req.user = {
+        user = {
           ...superAdmin,
           id: superAdmin._id.toString(),
           role: 'Admin',
           roleId: { name: 'Admin', scope: 'all' }
         };
-        req.user.id = superAdmin._id.toString();
-        return next();
       }
     }
 
-    return unauthorized(res, 'Authorization token missing or malformed');
+    if (!user) {
+      return unauthorized(res, 'User session not found');
+    }
+
+    if (!user.active && user.role !== 'admin' && user.role !== 'Admin') {
+      return forbidden(res, 'User account has been deactivated. Please contact administrator.');
+    }
+
+    req.user = user;
+    req.user.id = (user._id || user.id).toString();
+    req.user.role = user.roleId?.name || user.role || 'User';
+    req.user.roleName = user.roleId?.name || user.role || 'User';
+    req.user.branchId = user.branchId?._id || user.branchId || null;
+    return next();
   } catch (error) {
     return unauthorized(res, `Authentication failed: ${error.message}`);
   }
