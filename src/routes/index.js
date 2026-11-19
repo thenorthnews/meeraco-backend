@@ -24,18 +24,18 @@ router.get('/health', (req, res) => {
   });
 });
 
-router.use('/dashboard', dashboardRoutes);
+router.use('/dashboard', authenticate, dashboardRoutes);
 router.use('/auth', authRoutes);
-router.use('/users', userRoutes);
-router.use('/branches', branchRoutes);
-router.use('/leads', leadRoutes);
+router.use('/users', authenticate, userRoutes);
+router.use('/branches', authenticate, branchRoutes);
+router.use('/leads', authenticate, leadRoutes);
 router.post('/addLead', authenticate, createLead);
 router.post('/add-lead', authenticate, createLead);
-router.use('/customers', customerRoutes);
-router.use('/quotations', quotationRoutes);
-router.use('/products', productRoutes);
-router.use('/roles', roleRoutes);
-router.use('/settings', settingsRoutes);
-router.use('/notifications', notificationRoutes);
+router.use('/customers', authenticate, customerRoutes);
+router.use('/quotations', authenticate, quotationRoutes);
+router.use('/products', authenticate, productRoutes);
+router.use('/roles', authenticate, roleRoutes);
+router.use('/settings', authenticate, settingsRoutes);
+router.use('/notifications', authenticate, notificationRoutes);
 
 export default router;
