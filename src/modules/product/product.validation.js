@@ -2,7 +2,7 @@ import Joi from 'joi';
 
 export const createProductSchema = Joi.object({
   code: Joi.string().trim().uppercase().allow('', null).optional(),
-  kind: Joi.string().valid('Genset', 'Accessory', 'Service charge', 'Service', 'SparePart').default('Genset'),
+  kind: Joi.string().valid('Genset', 'Accessory', 'Service charge', 'Service', 'SparePart').default('Genset').optional(),
   name: Joi.string().trim().required().messages({
     'string.empty': 'Product name is required',
     'any.required': 'Product name is required'
@@ -17,7 +17,7 @@ export const createProductSchema = Joi.object({
   basePrice: Joi.number().min(0).allow(null, '').default(0),
   gstPct: Joi.number().min(0).max(28).default(18),
   active: Joi.boolean().default(true)
-});
+}).unknown(true);
 
 export const updateProductSchema = Joi.object({
   code: Joi.string().trim().uppercase().allow('', null).optional(),
@@ -33,5 +33,5 @@ export const updateProductSchema = Joi.object({
   basePrice: Joi.number().min(0).allow(null, '').optional(),
   gstPct: Joi.number().min(0).max(28).optional(),
   active: Joi.boolean().optional()
-});
+}).unknown(true);
 
