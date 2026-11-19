@@ -111,10 +111,41 @@ export const createNewUser = async (data) => {
     throw error;
   }
 
+  // Safely resolve roleId to a valid MongoDB Role ObjectId
   let resolvedRoleId = roleId;
-  if (!resolvedRoleId && roleName) {
-    const role = await Role.findOne({ name: roleName });
-    resolvedRoleId = role?._id;
+  if (!resolvedRoleId || !mongoose.isValidObjectId(resolvedRoleId)) {
+    const searchRole = (roleName || roleId || '').trim();
+    if (searchRole) {
+      const lower = searchRole.toLowerCase();
+      let roleDoc = await Role.findOne({
+        $or: [
+          { name: new RegExp(`^${searchRole}$`, 'i') },
+          { name: new RegExp(`^${searchRole.replace(/_/g, ' ')}$`, 'i') }
+        ]
+      });
+
+      if (!roleDoc) {
+        if (lower.includes('admin') || lower.includes('owner')) {
+          roleDoc = await Role.findOne({ name: 'Admin' });
+        } else if (lower.includes('manager') || lower.includes('head')) {
+          roleDoc = await Role.findOne({ name: 'Sales Manager' });
+        } else if (lower.includes('executive') || lower.includes('sales')) {
+          roleDoc = await Role.findOne({ name: 'Sales Executive' });
+        }
+      }
+
+      if (roleDoc) {
+        resolvedRoleId = roleDoc._id;
+      }
+    }
+  }
+
+  // Fallback to first available role if still not valid ObjectId
+  if (!resolvedRoleId || !mongoose.isValidObjectId(resolvedRoleId)) {
+    const fallbackRole = await Role.findOne({ name: 'Sales Executive' }) || await Role.findOne();
+    if (fallbackRole) {
+      resolvedRoleId = fallbackRole._id;
+    }
   }
 
   if (!resolvedRoleId) {
@@ -233,11 +264,38 @@ export const updateExistingUser = async (id, data) => {
     updateData.password = await bcrypt.hash(data.password, 10);
   }
 
-  if (data.roleId) {
-    updateData.roleId = data.roleId;
-  } else if (data.roleName) {
-    const role = await Role.findOne({ name: data.roleName });
-    if (role) updateData.roleId = role._id;
+  if (data.roleId || data.roleName) {
+    let resolvedUpdateRoleId = data.roleId;
+    if (!resolvedUpdateRoleId || !mongoose.isValidObjectId(resolvedUpdateRoleId)) {
+      const searchRole = (data.roleName || data.roleId || '').trim();
+      if (searchRole) {
+        const lower = searchRole.toLowerCase();
+        let roleDoc = await Role.findOne({
+          $or: [
+            { name: new RegExp(`^${searchRole}$`, 'i') },
+            { name: new RegExp(`^${searchRole.replace(/_/g, ' ')}$`, 'i') }
+          ]
+        });
+
+        if (!roleDoc) {
+          if (lower.includes('admin') || lower.includes('owner')) {
+            roleDoc = await Role.findOne({ name: 'Admin' });
+          } else if (lower.includes('manager') || lower.includes('head')) {
+            roleDoc = await Role.findOne({ name: 'Sales Manager' });
+          } else if (lower.includes('executive') || lower.includes('sales')) {
+            roleDoc = await Role.findOne({ name: 'Sales Executive' });
+          }
+        }
+
+        if (roleDoc) {
+          resolvedUpdateRoleId = roleDoc._id;
+        }
+      }
+    }
+
+    if (resolvedUpdateRoleId && mongoose.isValidObjectId(resolvedUpdateRoleId)) {
+      updateData.roleId = resolvedUpdateRoleId;
+    }
   }
 
   const updated = await User.findByIdAndUpdate(id, { $set: updateData }, { new: true })
