@@ -21,7 +21,9 @@ export const createQuotationSchema = Joi.object({
   branchId: Joi.string().allow('', null),
   clientState: Joi.string().allow('', null),
   deliveryTerms: Joi.string().allow('', null),
+  deliveryTimeline: Joi.string().allow('', null),
   paymentTerms: Joi.string().allow('', null),
+  validityDays: Joi.number().min(0).allow('', null).default(30),
   warrantyMonths: Joi.number().integer().min(0).default(24),
   freightAmount: Joi.number().min(0).default(0),
   validUntil: Joi.date().iso().allow(null),
@@ -31,7 +33,7 @@ export const createQuotationSchema = Joi.object({
     'array.min': 'At least one line item is required in the quotation',
     'any.required': 'Quotation items are required'
   })
-});
+}).unknown(true);
 
 export const updateQuotationStatusSchema = Joi.object({
   status: Joi.string().valid('Draft', 'Pending Approval', 'Approved', 'Sent', 'Accepted', 'Rejected', 'Expired').required().messages({

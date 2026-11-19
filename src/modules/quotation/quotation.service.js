@@ -69,6 +69,11 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, pa
         approvedById: q.approvedById?._id || q.approvedById,
         approvalStatus: q.approvalStatus || (q.status === 'Approved' ? 'Approved' : (q.status === 'Draft' ? 'Draft' : 'Pending')),
         company: q.customerId?.companyName || q.leadId?.company || '—',
+        paymentTerms: q.paymentTerms || '',
+        deliveryTimeline: q.deliveryTimeline || q.deliveryTerms || '',
+        deliveryTerms: q.deliveryTerms || q.deliveryTimeline || '',
+        validityDays: q.validityDays != null ? q.validityDays : 30,
+        notes: q.notes || '',
         createdAt: q.createdAt,
         revisions: q.revisions || []
       };
@@ -198,7 +203,12 @@ export const updateQuotationContent = async (id, data, user = null) => {
       branchId,
       createdById: user?._id || user?.id || null,
       revision: 0,
-      status: data.status || 'Draft'
+      status: data.status || 'Draft',
+      paymentTerms: data.paymentTerms || '',
+      deliveryTimeline: data.deliveryTimeline || data.deliveryTerms || '',
+      deliveryTerms: data.deliveryTerms || data.deliveryTimeline || '',
+      validityDays: data.validityDays != null ? Number(data.validityDays) : 30,
+      notes: data.notes || ''
     });
   } else {
     // If existing quote has no branchId, set from data or linked lead
@@ -218,6 +228,10 @@ export const updateQuotationContent = async (id, data, user = null) => {
       discountTotal: quote.discountTotal || 0,
       grandTotal: quote.grandTotal || 0,
       status: quote.status || 'Draft',
+      paymentTerms: quote.paymentTerms || '',
+      deliveryTimeline: quote.deliveryTimeline || '',
+      validityDays: quote.validityDays || 30,
+      notes: quote.notes || '',
       savedAt: quote.updatedAt || new Date(),
       by: user?.name || 'Sales Executive',
       items: quote.items || []
@@ -237,6 +251,13 @@ export const updateQuotationContent = async (id, data, user = null) => {
   quote.discountTotal = Math.round(discountTotal);
   quote.igst = Math.round(totalTax);
   quote.grandTotal = grandTotal;
+  if (data.paymentTerms !== undefined) quote.paymentTerms = data.paymentTerms;
+  if (data.deliveryTimeline !== undefined || data.deliveryTerms !== undefined) {
+    quote.deliveryTimeline = data.deliveryTimeline || data.deliveryTerms || '';
+    quote.deliveryTerms = data.deliveryTerms || data.deliveryTimeline || '';
+  }
+  if (data.validityDays !== undefined) quote.validityDays = Number(data.validityDays) || 30;
+  if (data.notes !== undefined) quote.notes = data.notes;
   quote.approvalStatus = quote.status === 'Pending Approval' ? 'Pending' : (quote.status === 'Approved' ? 'Approved' : (quote.status === 'Draft' ? 'Draft' : 'Pending'));
   quote.rejectionReason = ''; // Clear previous rejection reason upon revision
   quote.rejectedBy = null;
