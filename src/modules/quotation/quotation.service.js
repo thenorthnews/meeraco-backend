@@ -325,13 +325,18 @@ export const updateQuotationContent = async (id, data, user = null) => {
     grandTotal: quote.grandTotal,
     status: quote.status,
     approvalStatus: quote.approvalStatus,
+    paymentTerms: quote.paymentTerms || '',
+    deliveryTimeline: quote.deliveryTimeline || quote.deliveryTerms || '',
+    deliveryTerms: quote.deliveryTerms || quote.deliveryTimeline || '',
+    validityDays: quote.validityDays != null ? quote.validityDays : 30,
+    notes: quote.notes || '',
     items: quote.items,
     revisions: quote.revisions || [],
     leadId: quote.leadId ? quote.leadId.toString() : null
   };
 };
 
-export const createNewQuotation = async (data, creatorId) => {
+export const createNewQuotation = async (data, creator) => {
   const quoteNumber = await generateQuoteNumber();
 
   let branchId = data.branchId || null;
@@ -340,14 +345,45 @@ export const createNewQuotation = async (data, creatorId) => {
     if (linkedLead?.branchId) branchId = linkedLead.branchId;
   }
 
+  const creatorId = creator?._id || creator?.id || (typeof creator === 'string' ? creator : null);
+
   let subtotal = 0;
+  let discountTotal = 0;
+  let totalTax = 0;
+
   const items = (data.items || []).map(item => {
-    const total = (item.quantity || 1) * (item.unitPrice || 0);
-    subtotal += total;
-    return { ...item, total };
+    const qty = Number(item.quantity) || 1;
+    const unitPrice = Number(item.unitPrice) || 0;
+    const discountPct = item.discountPct != null ? Math.max(0, Math.min(100, Number(item.discountPct) || 0)) : 5;
+    const gstPct = Math.max(0, Math.min(28, Number(item.gstPct) || 18));
+
+    const lineGross = qty * unitPrice;
+    const lineDiscount = lineGross * (discountPct / 100);
+    const lineTaxable = lineGross - lineDiscount;
+    const lineTax = lineTaxable * (gstPct / 100);
+    const lineTotal = lineTaxable + lineTax;
+
+    subtotal += lineGross;
+    discountTotal += lineDiscount;
+    totalTax += lineTax;
+
+    return {
+      description: item.description || 'Genset Equipment',
+      quantity: qty,
+      unitPrice,
+      discountPct,
+      gstPct,
+      productId: item.productId || null,
+      total: Math.round(lineTotal)
+    };
   });
 
-  const grandTotal = subtotal * 1.18; // approx with 18% GST
+  const grandTotal = Math.round(subtotal - discountTotal + totalTax);
+
+  const paymentTerms = data.paymentTerms || '';
+  const deliveryTimeline = data.deliveryTimeline || data.deliveryTerms || '';
+  const validityDays = data.validityDays != null ? Number(data.validityDays) : 30;
+  const notes = data.notes || '';
 
   const quote = await Quotation.create({
     quoteNumber,
@@ -355,19 +391,49 @@ export const createNewQuotation = async (data, creatorId) => {
     leadId: data.leadId || null,
     customerId: data.customerId || null,
     branchId,
-    createdById: creatorId || null,
-    subtotal,
+    createdById: creatorId,
+    subtotal: Math.round(subtotal),
+    discountTotal: Math.round(discountTotal),
+    igst: Math.round(totalTax),
     grandTotal,
+    paymentTerms,
+    deliveryTimeline,
+    deliveryTerms: deliveryTimeline,
+    validityDays,
+    notes,
     status: data.status || 'Draft',
     approvalStatus: (data.status === 'Draft' || !data.status) ? 'Draft' : (data.approvalStatus || (data.status === 'Approved' ? 'Approved' : 'Pending')),
     items
   });
 
+  if (quote.leadId) {
+    try {
+      const lead = await Lead.findById(quote.leadId);
+      if (lead) {
+        lead.estimatedValue = grandTotal;
+        lead.quotationStatus = quote.status;
+        lead.quotationNumber = quote.quoteNumber;
+        lead.quotationId = quote._id;
+        await lead.save();
+      }
+    } catch (e) {
+      console.warn('Lead sync on quote create note:', e.message);
+    }
+  }
+
   return {
     _id: quote._id.toString(),
     quoteNumber: quote.quoteNumber,
     grandTotal: quote.grandTotal,
-    status: quote.status
+    subtotal: quote.subtotal,
+    discountTotal: quote.discountTotal,
+    paymentTerms: quote.paymentTerms,
+    deliveryTimeline: quote.deliveryTimeline,
+    deliveryTerms: quote.deliveryTerms,
+    validityDays: quote.validityDays,
+    notes: quote.notes,
+    status: quote.status,
+    items: quote.items
   };
 };
 
