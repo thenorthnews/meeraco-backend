@@ -26,6 +26,7 @@ export const createQuotationSchema = Joi.object({
   freightAmount: Joi.number().min(0).default(0),
   validUntil: Joi.date().iso().allow(null),
   notes: Joi.string().allow('', null),
+  status: Joi.string().valid('Draft', 'Pending Approval', 'Approved', 'Sent', 'Accepted', 'Rejected', 'Expired').default('Draft'),
   items: Joi.array().items(quotationItemSchema).min(1).required().messages({
     'array.min': 'At least one line item is required in the quotation',
     'any.required': 'Quotation items are required'
