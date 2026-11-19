@@ -37,12 +37,14 @@ export const uploadLogo = async (req, res) => {
     fs.writeFileSync(path.join(backendUploads, cleanFilename), buffer);
 
     // 2. Also save to Frontend public/uploads for direct serving
-    const frontendUploads = path.resolve(__dirname, '../../../../Frontend/meeraco-frontend/public/uploads');
-    if (fs.existsSync(path.dirname(frontendUploads))) {
+    const frontendUploads = path.resolve(__dirname, '../../../../../Frontend/meeraco-frontend/public/uploads');
+    try {
       if (!fs.existsSync(frontendUploads)) {
         fs.mkdirSync(frontendUploads, { recursive: true });
       }
       fs.writeFileSync(path.join(frontendUploads, cleanFilename), buffer);
+    } catch (feErr) {
+      console.warn('Could not copy upload to frontend public folder:', feErr.message);
     }
 
     const logoUrl = `/uploads/${cleanFilename}`;
