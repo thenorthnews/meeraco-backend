@@ -25,9 +25,7 @@ const quotationSchema = new mongoose.Schema({
   status: { type: String, default: 'Draft' },
   validityDays: { type: Number, default: 30 },
   deliveryTimeline: { type: String, default: '' },
-  deliveryTerms: { type: String, default: '' },
   paymentTerms: { type: String, default: '' },
-  notes: { type: String, default: '' },
   revisions: [{
     revision: { type: Number, default: 0 },
     subtotal: { type: Number, default: 0 },
@@ -37,7 +35,6 @@ const quotationSchema = new mongoose.Schema({
     validityDays: { type: Number, default: 30 },
     deliveryTimeline: { type: String, default: '' },
     paymentTerms: { type: String, default: '' },
-    notes: { type: String, default: '' },
     savedAt: { type: Date, default: Date.now },
     by: { type: String, default: 'Sales Executive' },
     items: [{

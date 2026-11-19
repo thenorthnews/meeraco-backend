@@ -70,10 +70,8 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, pa
         approvalStatus: q.approvalStatus || (q.status === 'Approved' ? 'Approved' : (q.status === 'Draft' ? 'Draft' : 'Pending')),
         company: q.customerId?.companyName || q.leadId?.company || '—',
         paymentTerms: q.paymentTerms || '',
-        deliveryTimeline: q.deliveryTimeline || q.deliveryTerms || '',
-        deliveryTerms: q.deliveryTerms || q.deliveryTimeline || '',
+        deliveryTimeline: q.deliveryTimeline || '',
         validityDays: q.validityDays != null ? q.validityDays : 30,
-        notes: q.notes || '',
         createdAt: q.createdAt,
         revisions: q.revisions || []
       };
@@ -205,10 +203,8 @@ export const updateQuotationContent = async (id, data, user = null) => {
       revision: 0,
       status: data.status || 'Draft',
       paymentTerms: data.paymentTerms || '',
-      deliveryTimeline: data.deliveryTimeline || data.deliveryTerms || '',
-      deliveryTerms: data.deliveryTerms || data.deliveryTimeline || '',
-      validityDays: data.validityDays != null ? Number(data.validityDays) : 30,
-      notes: data.notes || ''
+      deliveryTimeline: data.deliveryTimeline || '',
+      validityDays: data.validityDays != null ? Number(data.validityDays) : 30
     });
   } else {
     // If existing quote has no branchId, set from data or linked lead
@@ -231,7 +227,6 @@ export const updateQuotationContent = async (id, data, user = null) => {
       paymentTerms: quote.paymentTerms || '',
       deliveryTimeline: quote.deliveryTimeline || '',
       validityDays: quote.validityDays || 30,
-      notes: quote.notes || '',
       savedAt: quote.updatedAt || new Date(),
       by: user?.name || 'Sales Executive',
       items: quote.items || []
@@ -252,12 +247,8 @@ export const updateQuotationContent = async (id, data, user = null) => {
   quote.igst = Math.round(totalTax);
   quote.grandTotal = grandTotal;
   if (data.paymentTerms !== undefined) quote.paymentTerms = data.paymentTerms;
-  if (data.deliveryTimeline !== undefined || data.deliveryTerms !== undefined) {
-    quote.deliveryTimeline = data.deliveryTimeline || data.deliveryTerms || '';
-    quote.deliveryTerms = data.deliveryTerms || data.deliveryTimeline || '';
-  }
+  if (data.deliveryTimeline !== undefined) quote.deliveryTimeline = data.deliveryTimeline || '';
   if (data.validityDays !== undefined) quote.validityDays = Number(data.validityDays) || 30;
-  if (data.notes !== undefined) quote.notes = data.notes;
   quote.approvalStatus = quote.status === 'Pending Approval' ? 'Pending' : (quote.status === 'Approved' ? 'Approved' : (quote.status === 'Draft' ? 'Draft' : 'Pending'));
   quote.rejectionReason = ''; // Clear previous rejection reason upon revision
   quote.rejectedBy = null;
@@ -326,10 +317,8 @@ export const updateQuotationContent = async (id, data, user = null) => {
     status: quote.status,
     approvalStatus: quote.approvalStatus,
     paymentTerms: quote.paymentTerms || '',
-    deliveryTimeline: quote.deliveryTimeline || quote.deliveryTerms || '',
-    deliveryTerms: quote.deliveryTerms || quote.deliveryTimeline || '',
+    deliveryTimeline: quote.deliveryTimeline || '',
     validityDays: quote.validityDays != null ? quote.validityDays : 30,
-    notes: quote.notes || '',
     items: quote.items,
     revisions: quote.revisions || [],
     leadId: quote.leadId ? quote.leadId.toString() : null
@@ -381,9 +370,8 @@ export const createNewQuotation = async (data, creator) => {
   const grandTotal = Math.round(subtotal - discountTotal + totalTax);
 
   const paymentTerms = data.paymentTerms || '';
-  const deliveryTimeline = data.deliveryTimeline || data.deliveryTerms || '';
+  const deliveryTimeline = data.deliveryTimeline || '';
   const validityDays = data.validityDays != null ? Number(data.validityDays) : 30;
-  const notes = data.notes || '';
 
   const quote = await Quotation.create({
     quoteNumber,
@@ -398,9 +386,7 @@ export const createNewQuotation = async (data, creator) => {
     grandTotal,
     paymentTerms,
     deliveryTimeline,
-    deliveryTerms: deliveryTimeline,
     validityDays,
-    notes,
     status: data.status || 'Draft',
     approvalStatus: (data.status === 'Draft' || !data.status) ? 'Draft' : (data.approvalStatus || (data.status === 'Approved' ? 'Approved' : 'Pending')),
     items
@@ -429,9 +415,7 @@ export const createNewQuotation = async (data, creator) => {
     discountTotal: quote.discountTotal,
     paymentTerms: quote.paymentTerms,
     deliveryTimeline: quote.deliveryTimeline,
-    deliveryTerms: quote.deliveryTerms,
     validityDays: quote.validityDays,
-    notes: quote.notes,
     status: quote.status,
     items: quote.items
   };
