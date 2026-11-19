@@ -10,6 +10,7 @@ import roleRoutes from '../modules/role/role.routes.js';
 import settingsRoutes from '../modules/settings/settings.routes.js';
 import dashboardRoutes from '../modules/dashboard/dashboard.routes.js';
 import notificationRoutes from '../modules/notification/notification.routes.js';
+import taskRoutes from '../modules/task/task.routes.js';
 import { createLead } from '../modules/lead/lead.controller.js';
 import { authenticate } from '../middleware/auth.js';
 
@@ -37,5 +38,6 @@ router.use('/products', authenticate, productRoutes);
 router.use('/roles', authenticate, roleRoutes);
 router.use('/settings', authenticate, settingsRoutes);
 router.use('/notifications', authenticate, notificationRoutes);
+router.use('/tasks', authenticate, taskRoutes);
 
 export default router;
