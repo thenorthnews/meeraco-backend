@@ -276,12 +276,18 @@ export const fetchLeads = async ({ stage, source, priority, branchId, date, sear
 
   // Stage filter
   if (stage && stage !== 'All') {
-    if (stage.toLowerCase().includes('not qualified') || stage.toLowerCase() === 'not qualified') {
+    const sLower = stage.toLowerCase();
+    if (sLower.includes('qualified') && (sLower.includes('not') || sLower.includes('non'))) {
       query.$or = [
-        { stage: new RegExp(`^${stage.trim()}$`, 'i') },
-        { lossReason: /not qualified/i }
+        { stage: /^(Not Qualified|Non Qualified)$/i },
+        { lossReason: /(not qualified|non qualified)/i }
       ];
-    } else if (stage.toLowerCase() === 'won' || stage.toLowerCase() === 'deal won') {
+    } else if (sLower === 'lost' || sLower === 'deal lost') {
+      query.$or = [
+        { stage: /^(Lost|Deal Lost)$/i },
+        { status: 'Closed' }
+      ];
+    } else if (sLower === 'won' || sLower === 'deal won') {
       query.$or = [
         { stage: /^(Won|Deal Won)$/i },
         { status: 'Converted' }
@@ -866,7 +872,7 @@ export const updateStage = async (id, { stage, lossReason, notes }, user) => {
   }
 
   lead.stage = stage;
-  if (stage === 'Lost') {
+  if (stage === 'Lost' || stage === 'Non Qualified' || stage === 'Not Qualified') {
     lead.lossReason = lossReason || null;
     lead.status = 'Closed';
     if (lead.customerId) {
