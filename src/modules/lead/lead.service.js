@@ -725,18 +725,34 @@ export const updateLeadDetails = async (id, data, user) => {
     changes.push(`Priority changed to ${data.priority}`);
     lead.priority = data.priority;
   }
-  if (data.kva !== undefined && Number(data.kva) !== lead.kva) {
-    changes.push(`Requirement changed to ${data.kva || 0} kVA`);
-    lead.kva = Number(data.kva) || null;
+  if (data.kva !== undefined) {
+    const parsedKva = Number(data.kva);
+    if (!isNaN(parsedKva) && parsedKva !== lead.kva) {
+      changes.push(`Requirement changed to ${parsedKva} kVA`);
+      lead.kva = parsedKva;
+    } else if (data.kva === null || data.kva === '') {
+      lead.kva = null;
+    }
   }
-  if (data.quantity !== undefined && Number(data.quantity) !== lead.quantity) {
-    changes.push(`Quantity changed to ${data.quantity}`);
-    lead.quantity = Number(data.quantity) || 1;
+  if (data.quantity !== undefined) {
+    const parsedQty = Number(data.quantity);
+    if (!isNaN(parsedQty) && parsedQty !== lead.quantity) {
+      changes.push(`Quantity changed to ${parsedQty}`);
+      lead.quantity = parsedQty;
+    }
   }
-  const newValue = Number(data.value || data.estimatedValue);
-  if (newValue !== undefined && newValue !== lead.estimatedValue) {
-    changes.push(`Value updated to ₹${newValue.toLocaleString('en-IN')}`);
-    lead.estimatedValue = newValue;
+  const rawVal = data.value !== undefined ? data.value : data.estimatedValue;
+  if (rawVal !== undefined && rawVal !== null && rawVal !== '') {
+    const parsedVal = Number(rawVal);
+    if (!isNaN(parsedVal) && parsedVal !== lead.estimatedValue) {
+      changes.push(`Value updated to ₹${parsedVal.toLocaleString('en-IN')}`);
+      lead.estimatedValue = parsedVal;
+    }
+  } else if (rawVal === null || rawVal === '') {
+    lead.estimatedValue = 0;
+  }
+  if (data.active !== undefined) {
+    lead.active = Boolean(data.active);
   }
   if (data.siteLocation !== undefined) lead.siteLocation = data.siteLocation;
   if (data.district !== undefined) lead.district = data.district;
