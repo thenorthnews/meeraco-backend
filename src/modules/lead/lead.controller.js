@@ -15,9 +15,11 @@ const handleLeadError = (res, error, defaultMsg) => {
 
 export const getLeads = async (req, res) => {
   try {
-    const { stage, source, priority, branchId, date, search, page = 1, limit = 20 } = req.query;
+    const { stage, status, source, priority, branchId, date, search, page = 1, limit = 20 } = req.query;
+    const targetStatus = status || stage;
     const result = await leadService.fetchLeads({
-      stage,
+      stage: targetStatus,
+      status: targetStatus,
       source,
       priority,
       branchId,
@@ -128,10 +130,14 @@ export const updateLeadStage = async (req, res) => {
       return badRequest(res, bodyErr.details.map(d => d.message).join(', '));
     }
 
+    const targetStatus = value.status || value.stage;
+    value.stage = targetStatus;
+    value.status = targetStatus;
+
     const updated = await leadService.updateStage(req.params.id, value, req.user);
-    return ok(res, `Lead stage updated to '${value.stage}'`, updated);
+    return ok(res, `Lead status updated to '${targetStatus}'`, updated);
   } catch (error) {
-    return handleLeadError(res, error, 'Failed to update lead stage');
+    return handleLeadError(res, error, 'Failed to update lead status');
   }
 };
 

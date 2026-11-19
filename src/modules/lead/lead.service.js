@@ -48,6 +48,8 @@ export const formatLeadResponse = (l, extra = {}) => {
     phone: l.phone || '',
     email: l.email || '',
     stage: l.stage || 'New',
+    status: l.stage || l.status || 'New',
+    leadStatus: l.stage || 'New',
     priority: l.priority || 'Warm',
     source: l.source || 'Direct',
     status: l.status || 'Active',
@@ -267,16 +269,17 @@ export const generateLeadNumber = async () => {
   return `L-${String(count + 1).padStart(4, '0')}`;
 };
 
-export const fetchLeads = async ({ stage, source, priority, branchId, date, search, page = 1, limit = 20, user }) => {
+export const fetchLeads = async ({ stage, status, source, priority, branchId, date, search, page = 1, limit = 20, user }) => {
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.max(1, Number(limit) || 20);
   const skip = (pageNum - 1) * limitNum;
 
   const query = {};
 
-  // Stage filter
-  if (stage && stage !== 'All') {
-    const sLower = stage.toLowerCase();
+  // Status / Stage filter
+  const targetFilter = status || stage;
+  if (targetFilter && targetFilter !== 'All') {
+    const sLower = targetFilter.toLowerCase();
     if (sLower.includes('qualified') && (sLower.includes('not') || sLower.includes('non'))) {
       query.$or = [
         { stage: /^(Not Qualified|Non Qualified)$/i },
@@ -293,7 +296,7 @@ export const fetchLeads = async ({ stage, source, priority, branchId, date, sear
         { status: 'Converted' }
       ];
     } else {
-      query.stage = new RegExp(`^${stage.trim()}$`, 'i');
+      query.stage = new RegExp(`^${targetFilter.trim()}$`, 'i');
     }
   }
 
@@ -832,7 +835,7 @@ export const updateLeadDetails = async (id, data, user) => {
   return formatLeadResponse(lead);
 };
 
-export const updateStage = async (id, { stage, lossReason, notes }, user) => {
+export const updateStage = async (id, { stage, status, lossReason, notes }, user) => {
   const lead = await Lead.findById(id);
   if (!lead) {
     const error = new Error('Lead not found');
@@ -840,6 +843,7 @@ export const updateStage = async (id, { stage, lossReason, notes }, user) => {
     throw error;
   }
 
+  const targetStage = status || stage;
   const userName = user?.name || 'User';
   const userId = toValidObjectId(user?._id || user?.id);
   const oldStage = lead.stage;
@@ -849,7 +853,7 @@ export const updateStage = async (id, { stage, lossReason, notes }, user) => {
   const userRole = (user?.role || user?.roleName || '').toLowerCase();
   const isManagerOrAdmin = userRole.includes('admin') || userRole.includes('manager') || userRole.includes('owner');
 
-  if (stage === 'Negotiation') {
+  if (targetStage === 'Negotiation') {
     const approvedQuote = await Quotation.findOne({
       leadId: lead._id,
       status: { $in: ['Approved', 'Sent', 'Accepted'] }
@@ -859,7 +863,7 @@ export const updateStage = async (id, { stage, lossReason, notes }, user) => {
       error.statusCode = 400;
       throw error;
     }
-  } else if (stage === 'Won') {
+  } else if (targetStage === 'Won') {
     const approvedQuote = await Quotation.findOne({
       leadId: lead._id,
       status: { $in: ['Approved', 'Sent', 'Accepted'] }
@@ -871,8 +875,8 @@ export const updateStage = async (id, { stage, lossReason, notes }, user) => {
     }
   }
 
-  lead.stage = stage;
-  if (stage === 'Lost' || stage === 'Non Qualified' || stage === 'Not Qualified') {
+  lead.stage = targetStage;
+  if (targetStage === 'Lost' || targetStage === 'Non Qualified' || targetStage === 'Not Qualified') {
     lead.lossReason = lossReason || null;
     lead.status = 'Closed';
     if (lead.customerId) {
@@ -1012,7 +1016,8 @@ export const updateStage = async (id, { stage, lossReason, notes }, user) => {
   if (!Array.isArray(lead.notes)) lead.notes = [];
 
   lead.stageHistory.unshift({
-    stage,
+    stage: targetStage,
+    status: targetStage,
     by: userName,
     at: new Date()
   });
@@ -1021,8 +1026,8 @@ export const updateStage = async (id, { stage, lossReason, notes }, user) => {
   await recordActivity({
     leadId: lead._id,
     type: 'STAGE_CHANGE',
-    title: `Stage Changed to ${stage}`,
-    description: `Stage moved from ${oldStage} → ${stage}${lossReason ? ` (${lossReason})` : ''}`,
+    title: `Status Changed to ${targetStage}`,
+    description: `Status moved from ${oldStage} → ${targetStage}${lossReason ? ` (${lossReason})` : ''}`,
     user
   });
 
@@ -1030,7 +1035,7 @@ export const updateStage = async (id, { stage, lossReason, notes }, user) => {
 
   // Notify team/managers of stage progress
   try {
-    if (stage === 'Won') {
+    if (targetStage === 'Won') {
       await notifyManagersAndAdmins({
         branchId: lead.branchId,
         title: '🎉 Deal Closed - WON!',

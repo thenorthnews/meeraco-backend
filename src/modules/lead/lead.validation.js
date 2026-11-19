@@ -77,14 +77,12 @@ export const updateLeadSchema = Joi.object({
 }).unknown(true);
 
 export const updateLeadStageSchema = Joi.object({
-  stage: Joi.string().trim().required().messages({
-    'string.empty': 'Stage is required',
-    'any.required': 'Stage is required'
-  }),
+  stage: Joi.string().trim().optional(),
+  status: Joi.string().trim().optional(),
   notes: Joi.any().allow('', null),
   lossReason: Joi.string().allow('', null),
   lostReason: Joi.string().allow('', null)
-}).unknown(true);
+}).or('stage', 'status').unknown(true);
 
 export const reassignLeadSchema = Joi.object({
   assignedToId: Joi.string().allow('', null),
