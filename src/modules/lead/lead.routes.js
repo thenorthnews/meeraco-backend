@@ -20,6 +20,8 @@ router.get('/', getLeads);
 router.get('/:id',getLeadById);
 router.get('/:id/activities', getLeadActivities);
 router.post('/', createLead);
+router.post('/addLead', createLead);
+router.post('/add-lead', createLead);
 router.put('/:id',  updateLead);
 router.patch('/:id/stage', updateLeadStage);
 router.patch('/:id/reassign', reassignLead);

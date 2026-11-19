@@ -10,6 +10,8 @@ import roleRoutes from '../modules/role/role.routes.js';
 import settingsRoutes from '../modules/settings/settings.routes.js';
 import dashboardRoutes from '../modules/dashboard/dashboard.routes.js';
 import notificationRoutes from '../modules/notification/notification.routes.js';
+import { createLead } from '../modules/lead/lead.controller.js';
+import { authenticate } from '../middleware/auth.js';
 
 const router = Router();
 
@@ -27,6 +29,8 @@ router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
 router.use('/branches', branchRoutes);
 router.use('/leads', leadRoutes);
+router.post('/addLead', authenticate, createLead);
+router.post('/add-lead', authenticate, createLead);
 router.use('/customers', customerRoutes);
 router.use('/quotations', quotationRoutes);
 router.use('/products', productRoutes);
