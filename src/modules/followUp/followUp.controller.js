@@ -34,19 +34,6 @@ export const getFollowUps = async (req, res) => {
   }
 };
 
-export const getFollowUpCounts = async (req, res) => {
-  try {
-    const { leadId } = req.query;
-    const counts = await followUpService.fetchFollowUpCounts({
-      leadId,
-      user: req.user
-    });
-    return ok(res, 'Follow-up counts fetched successfully', counts);
-  } catch (error) {
-    return serverError(res, 'Failed to fetch follow-up counts', error);
-  }
-};
-
 export const getFollowUpById = async (req, res) => {
   try {
     const followUp = await followUpService.fetchFollowUpById(req.params.id);

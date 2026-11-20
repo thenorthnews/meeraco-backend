@@ -1,7 +1,6 @@
 import express from 'express';
 import {
   getFollowUps,
-  getFollowUpCounts,
   getFollowUpById,
   createFollowUp,
   updateFollowUp,
@@ -10,8 +9,6 @@ import {
 } from './followUp.controller.js';
 
 const router = express.Router();
-
-router.get('/counts', getFollowUpCounts);
 
 router.route('/')
   .get(getFollowUps)
