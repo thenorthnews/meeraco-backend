@@ -58,6 +58,9 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
     .limit(limitNum)
     .lean();
 
+  // Clean up any remaining legacy territories fields from documents
+  Branch.updateMany({ territories: { $exists: true } }, { $unset: { territories: 1 } }).catch(() => {});
+
   const [users, superAdmins, allBranchesForLookup] = await Promise.all([
     User.find().select('branchId active name email roleId').lean(),
     SuperAdmin.find().select('name email').lean(),
