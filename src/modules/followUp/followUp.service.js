@@ -85,32 +85,33 @@ export const fetchFollowUps = async ({
       ]
     });
   }
-  const baseCond = baseFilter.length > 0 ? { $and: baseFilter } : {};
+
+  // Build tab query helper matching finalQuery pattern exactly for accurate counts
+  const makeTabQuery = (tabConditions) => {
+    const list = [...baseFilter, ...tabConditions];
+    return list.length > 0 ? { $and: list } : {};
+  };
 
   const [total, todayCount, upcomingCount, overdueCount, completedCount] = await Promise.all([
     FollowUp.countDocuments(finalQuery),
-    FollowUp.countDocuments({
-      ...baseCond,
-      status: { $ne: 'Completed' },
-      doneAt: null,
-      followUpAt: { $gte: startOfToday, $lte: endOfToday }
-    }),
-    FollowUp.countDocuments({
-      ...baseCond,
-      status: { $ne: 'Completed' },
-      doneAt: null,
-      followUpAt: { $gt: endOfToday }
-    }),
-    FollowUp.countDocuments({
-      ...baseCond,
-      status: { $ne: 'Completed' },
-      doneAt: null,
-      followUpAt: { $lt: startOfToday }
-    }),
-    FollowUp.countDocuments({
-      ...baseCond,
-      $or: [{ status: 'Completed' }, { doneAt: { $ne: null } }]
-    })
+    FollowUp.countDocuments(makeTabQuery([
+      { status: { $ne: 'Completed' } },
+      { doneAt: null },
+      { followUpAt: { $gte: startOfToday, $lte: endOfToday } }
+    ])),
+    FollowUp.countDocuments(makeTabQuery([
+      { status: { $ne: 'Completed' } },
+      { doneAt: null },
+      { followUpAt: { $gt: endOfToday } }
+    ])),
+    FollowUp.countDocuments(makeTabQuery([
+      { status: { $ne: 'Completed' } },
+      { doneAt: null },
+      { followUpAt: { $lt: startOfToday } }
+    ])),
+    FollowUp.countDocuments(makeTabQuery([
+      { $or: [{ status: 'Completed' }, { doneAt: { $ne: null } }] }
+    ]))
   ]);
 
   const tabCounts = {
