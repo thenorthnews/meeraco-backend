@@ -15,7 +15,7 @@ const handleLeadError = (res, error, defaultMsg) => {
 
 export const getLeads = async (req, res) => {
   try {
-    const { stage, status, source, priority, branchId, date, search, page = 1, limit = 20 } = req.query;
+    const { stage, status, source, priority, branchId, date, search, page = 1, limit = 10 } = req.query;
     const targetStatus = status || stage;
     const result = await leadService.fetchLeads({
       stage: targetStatus,

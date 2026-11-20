@@ -384,9 +384,9 @@ export const generateLeadNumber = async () => {
   return `L-${String(count + 1).padStart(4, '0')}`;
 };
 
-export const fetchLeads = async ({ stage, status, source, priority, branchId, date, search, page = 1, limit = 20, user }) => {
+export const fetchLeads = async ({ stage, status, source, priority, branchId, date, search, page = 1, limit = 10, user }) => {
   const pageNum = Math.max(1, Number(page) || 1);
-  const limitNum = Math.max(1, Number(limit) || 20);
+  const limitNum = Math.max(1, Number(limit) || 10);
   const skip = (pageNum - 1) * limitNum;
 
   const query = {};
