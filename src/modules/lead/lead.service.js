@@ -40,6 +40,11 @@ export const formatLeadResponse = (l, extra = {}) => {
     : (l.branchId ? l.branchId.toString() : null);
   const branch = l.branch || l.branchName || l.branchId?.name || '—';
 
+  const rawProductId = l.productId?._id
+    ? l.productId._id.toString()
+    : (l.productId ? l.productId.toString() : null);
+  const effectiveProductId = extra.productId !== undefined ? extra.productId : rawProductId;
+
   return {
     _id: id,
     leadNumber: l.leadNumber || '',
@@ -52,7 +57,7 @@ export const formatLeadResponse = (l, extra = {}) => {
     leadStatus: l.stage || 'New',
     priority: l.priority || 'Warm',
     source: l.source || 'Direct',
-    productId: l.productId ? (l.productId._id || l.productId).toString() : null,
+    productId: effectiveProductId,
     kva: l.kva ?? (l.productId?.kva ?? null),
     quantity: l.quantity || 1,
     value: l.estimatedValue || 0,
@@ -441,7 +446,7 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
     query.$and = andClauses;
   }
 
-  const [total, rawLeads, superAdmins, allBranchesList] = await Promise.all([
+  const [total, rawLeads, superAdmins, allBranchesList, allProductsList] = await Promise.all([
     Lead.countDocuments(query),
     Lead.find(query)
       .select('-activity -stageHistory')
@@ -455,7 +460,8 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
       .limit(limitNum)
       .lean(),
     SuperAdmin.find().select('name email mobile').lean(),
-    Branch.find().select('name code districts states').lean()
+    Branch.find().select('name code districts states').lean(),
+    Product.find().select('_id name kva code price basePrice').lean()
   ]);
 
   const superAdminMap = new Map();
@@ -467,6 +473,14 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
     superAdminMap.set('U0', cleanSaName);
   });
   const defaultOwnerName = superAdmins[0]?.name?.replace(/sxsxsxdcdc/gi, '')?.replace(/\(Owner\)/gi, '')?.trim() || user?.name || 'Meera Rao';
+
+  const productKvaMap = new Map();
+  allProductsList.forEach(p => {
+    if (p.kva !== null && p.kva !== undefined) {
+      productKvaMap.set(Number(p.kva), p._id.toString());
+    }
+  });
+  const fallbackProductId = allProductsList[0]?._id?.toString() || null;
 
   // Backfill existing leads with null assignedToId to SuperAdmin
   if (superAdmins[0]?._id) {
@@ -488,7 +502,22 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
       Lead.updateOne({ _id: l._id }, { $set: { branchId: resolvedBranchId } }).catch(() => {});
     }
 
+    let resolvedProductId = l.productId?._id
+      ? l.productId._id.toString()
+      : (l.productId ? l.productId.toString() : null);
+
+    if (!resolvedProductId && l.kva) {
+      resolvedProductId = productKvaMap.get(Number(l.kva)) || fallbackProductId;
+      if (resolvedProductId) {
+        Lead.updateOne({ _id: l._id }, { $set: { productId: resolvedProductId } }).catch(() => {});
+      }
+    } else if (!resolvedProductId && fallbackProductId) {
+      resolvedProductId = fallbackProductId;
+      Lead.updateOne({ _id: l._id }, { $set: { productId: resolvedProductId } }).catch(() => {});
+    }
+
     return formatLeadResponse(l, {
+      productId: resolvedProductId,
       assignedToId: aToId,
       assignedTo: resolvedAssignedTo,
       assignedById: aById,
@@ -540,10 +569,23 @@ export const fetchLeadById = async (id, user) => {
       }))
     : [];
 
+  let resolvedProductId = lead.productId?._id
+    ? lead.productId._id.toString()
+    : (lead.productId ? lead.productId.toString() : null);
+
+  if (!resolvedProductId && lead.kva) {
+    const matchedProd = await Product.findOne({ kva: Number(lead.kva) }).select('_id').lean();
+    if (matchedProd) {
+      resolvedProductId = matchedProd._id.toString();
+      Lead.updateOne({ _id: lead._id }, { $set: { productId: resolvedProductId } }).catch(() => {});
+    }
+  }
+
   const sa = await SuperAdmin.findOne().select('name').lean();
   const defaultOwner = sa?.name ? sa.name.replace(/sxsxsxdcdc/gi, '').replace(/\(Owner\)/gi, '').trim() || 'Meera Rao' : 'Meera Rao';
 
   return formatLeadResponse(lead, {
+    productId: resolvedProductId,
     assignedTo: lead.assignedToId?.name || defaultOwner,
     assignedBy: lead.assignedById?.name || lead.createdById?.name || defaultOwner,
     branch: lead.branchId?.name || '—',
