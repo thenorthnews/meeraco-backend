@@ -92,9 +92,7 @@ export const fetchFollowUps = async ({
 
     return {
       _id: f._id.toString(),
-      id: f._id.toString(),
       type: f.type || 'Call',
-      title: f.title,
       followNotes: noteText,
       notes: noteText,
       followUpAt: f.followUpAt ? new Date(f.followUpAt).toISOString() : null,
@@ -154,9 +152,7 @@ export const fetchFollowUpById = async (id) => {
 
   return {
     _id: followUp._id.toString(),
-    id: followUp._id.toString(),
     type: followUp.type,
-    title: followUp.title,
     followNotes: noteText,
     notes: noteText,
     followUpAt: followUp.followUpAt ? new Date(followUp.followUpAt).toISOString() : null,
@@ -178,12 +174,13 @@ export const fetchFollowUpById = async (id) => {
 export const createNewFollowUp = async (data, user = null) => {
   const noteText = (data.followNotes || data.notes || '').trim();
   const targetDate = new Date(data.followUpAt || new Date());
+  const type = data.type || 'Call';
 
   const followUp = await FollowUp.create({
     leadId: data.leadId && mongoose.Types.ObjectId.isValid(data.leadId) ? data.leadId : null,
     createdById: user?._id || user?.id || null,
-    type: data.type || 'Call',
-    title: data.title.trim(),
+    type,
+    title: (data.title || '').trim() || `${type} Follow-up`,
     followNotes: noteText,
     notes: noteText,
     followUpAt: targetDate,
@@ -197,7 +194,7 @@ export const createNewFollowUp = async (data, user = null) => {
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
         title: `Follow-up Scheduled: ${followUp.type}`,
-        description: `${followUp.title}${noteText ? ` · Notes: ${noteText}` : ''} (Scheduled for: ${targetDate.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })})`,
+        description: `${noteText ? `Notes: ${noteText}` : `${followUp.type} follow-up scheduled`} (Scheduled for: ${targetDate.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })})`,
         user
       });
     } catch (err) {
@@ -208,7 +205,6 @@ export const createNewFollowUp = async (data, user = null) => {
   return {
     _id: followUp._id.toString(),
     type: followUp.type,
-    title: followUp.title,
     followNotes: followUp.followNotes,
     notes: followUp.notes,
     followUpAt: followUp.followUpAt.toISOString(),
@@ -233,7 +229,7 @@ export const updateFollowUpContent = async (id, data, user = null) => {
   }
 
   if (data.type) followUp.type = data.type;
-  if (data.title) followUp.title = data.title.trim();
+  if (data.title !== undefined) followUp.title = (data.title || '').trim();
   if (data.followNotes !== undefined || data.notes !== undefined) {
     const noteVal = (data.followNotes !== undefined ? data.followNotes : data.notes || '').trim();
     followUp.followNotes = noteVal;
@@ -261,7 +257,7 @@ export const updateFollowUpContent = async (id, data, user = null) => {
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
         title: `Follow-up Updated: ${followUp.type}`,
-        description: `${followUp.title}${parts.length > 0 ? ` · ${parts.join(', ')}` : ''}`,
+        description: `${noteVal ? `Notes: ${noteVal}` : `${followUp.type} follow-up updated`}${parts.length > 0 ? ` · ${parts.join(', ')}` : ''}`,
         user
       });
     } catch (err) {
@@ -272,7 +268,6 @@ export const updateFollowUpContent = async (id, data, user = null) => {
   return {
     _id: followUp._id.toString(),
     type: followUp.type,
-    title: followUp.title,
     followNotes: followUp.followNotes,
     notes: followUp.notes,
     followUpAt: followUp.followUpAt.toISOString(),
@@ -310,7 +305,7 @@ export const completeFollowUpWithOutcome = async (id, outcome, user = null) => {
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
         title: `Follow-up Completed: ${followUp.type}`,
-        description: `${followUp.title}${outcome ? ` · Outcome: ${outcome.trim()}` : ''}`,
+        description: `${followUp.followNotes || followUp.notes || `${followUp.type} follow-up`}${outcome ? ` · Outcome: ${outcome.trim()}` : ''}`,
         user
       });
     } catch (err) {
@@ -320,9 +315,7 @@ export const completeFollowUpWithOutcome = async (id, outcome, user = null) => {
 
   return {
     _id: followUp._id.toString(),
-    id: followUp._id.toString(),
     type: followUp.type,
-    title: followUp.title,
     followNotes: followUp.followNotes,
     notes: followUp.notes,
     followUpAt: followUp.followUpAt.toISOString(),
@@ -354,7 +347,7 @@ export const removeFollowUp = async (id, user = null) => {
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
         title: `Follow-up Deleted: ${followUp.type}`,
-        description: `Follow-up "${followUp.title}" was deleted`,
+        description: `${followUp.type} follow-up was deleted`,
         user
       });
     } catch (err) {
