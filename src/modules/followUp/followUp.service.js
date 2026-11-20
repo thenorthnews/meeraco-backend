@@ -71,7 +71,54 @@ export const fetchFollowUps = async ({
 
   const finalQuery = andConditions.length > 0 ? { $and: andConditions } : {};
 
-  const total = await FollowUp.countDocuments(finalQuery);
+  // Build base condition without status to calculate counts for all tabs
+  const baseFilter = [];
+  if (leadId && mongoose.Types.ObjectId.isValid(leadId)) baseFilter.push({ leadId });
+  if (type) baseFilter.push({ type });
+  if (search && search.trim()) {
+    const term = search.trim();
+    baseFilter.push({
+      $or: [
+        { title: { $regex: term, $options: 'i' } },
+        { followNotes: { $regex: term, $options: 'i' } },
+        { notes: { $regex: term, $options: 'i' } }
+      ]
+    });
+  }
+  const baseCond = baseFilter.length > 0 ? { $and: baseFilter } : {};
+
+  const [total, todayCount, upcomingCount, overdueCount, completedCount] = await Promise.all([
+    FollowUp.countDocuments(finalQuery),
+    FollowUp.countDocuments({
+      ...baseCond,
+      status: { $ne: 'Completed' },
+      doneAt: null,
+      followUpAt: { $gte: startOfToday, $lte: endOfToday }
+    }),
+    FollowUp.countDocuments({
+      ...baseCond,
+      status: { $ne: 'Completed' },
+      doneAt: null,
+      followUpAt: { $gt: endOfToday }
+    }),
+    FollowUp.countDocuments({
+      ...baseCond,
+      status: { $ne: 'Completed' },
+      doneAt: null,
+      followUpAt: { $lt: startOfToday }
+    }),
+    FollowUp.countDocuments({
+      ...baseCond,
+      $or: [{ status: 'Completed' }, { doneAt: { $ne: null } }]
+    })
+  ]);
+
+  const tabCounts = {
+    today: todayCount,
+    upcoming: upcomingCount,
+    overdue: overdueCount,
+    done: completedCount
+  };
 
   let mongooseQuery = FollowUp.find(finalQuery)
     .populate({
@@ -121,6 +168,7 @@ export const fetchFollowUps = async ({
     return {
       items: formattedItems,
       total,
+      counts: tabCounts,
       page: currentPage,
       limit: currentLimit,
       totalPages: Math.ceil(total / currentLimit) || 1
@@ -130,6 +178,7 @@ export const fetchFollowUps = async ({
   return {
     items: formattedItems,
     total,
+    counts: tabCounts,
     page: 1,
     limit: total,
     totalPages: 1

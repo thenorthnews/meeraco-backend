@@ -84,6 +84,7 @@ export const paginated = (res, {
   total = 0,
   page = 1,
   limit = 20,
+  counts,
   message = 'Data retrieved successfully'
 }) => {
   const currentPage = Math.max(1, Number(page) || 1);
@@ -95,6 +96,7 @@ export const paginated = (res, {
     statusCode: 200,
     message,
     data: items,
+    counts,
     pagination: {
       total,
       page: currentPage,

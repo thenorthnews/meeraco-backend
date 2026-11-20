@@ -24,11 +24,16 @@ export const getFollowUps = async (req, res) => {
         total: result.total,
         page: result.page,
         limit: result.limit,
+        counts: result.counts,
         message: 'Follow-ups fetched successfully'
       });
     }
 
-    return ok(res, 'Follow-ups fetched successfully', result.items || result);
+    return ok(res, 'Follow-ups fetched successfully', {
+      items: result.items,
+      counts: result.counts,
+      total: result.total
+    });
   } catch (error) {
     return serverError(res, 'Failed to fetch follow-ups', error);
   }
