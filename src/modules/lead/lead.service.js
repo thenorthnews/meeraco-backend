@@ -537,37 +537,19 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
 };
 
 export const fetchLeadById = async (id, user) => {
-  const [lead, dbActivities] = await Promise.all([
-    Lead.findById(id)
-      .populate('productId', 'name kva code price basePrice engineMake alternatorMake specs')
-      .populate('assignedToId', 'name email mobile')
-      .populate('assignedById', 'name email mobile')
-      .populate('createdById', 'name email mobile')
-      .populate('branchId', 'name code')
-      .lean(),
-    LeadActivity.find({ leadId: id })
-      .populate('performedById', 'name email mobile')
-      .sort({ createdAt: -1 })
-      .lean()
-  ]);
+  const lead = await Lead.findById(id)
+    .populate('productId', 'name kva code price basePrice engineMake alternatorMake specs')
+    .populate('assignedToId', 'name email mobile')
+    .populate('assignedById', 'name email mobile')
+    .populate('createdById', 'name email mobile')
+    .populate('branchId', 'name code')
+    .lean();
 
   if (!lead) {
     const error = new Error('Lead not found');
     error.statusCode = 404;
     throw error;
   }
-
-  const activities = (dbActivities && dbActivities.length > 0)
-    ? dbActivities.map(a => ({
-        _id: a._id.toString(),
-        type: a.type,
-        title: a.title,
-        text: a.description ? `${a.title}: ${a.description}` : a.title,
-        description: a.description || '',
-        by: a.performedBy || a.performedById?.name || 'System',
-        at: a.createdAt
-      }))
-    : [];
 
   let resolvedProductId = lead.productId?._id
     ? lead.productId._id.toString()
@@ -588,8 +570,7 @@ export const fetchLeadById = async (id, user) => {
     productId: resolvedProductId,
     assignedTo: lead.assignedToId?.name || defaultOwner,
     assignedBy: lead.assignedById?.name || lead.createdById?.name || defaultOwner,
-    branch: lead.branchId?.name || '—',
-    activities
+    branch: lead.branchId?.name || '—'
   });
 };
 
