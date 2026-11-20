@@ -82,12 +82,12 @@ export const updateFollowUp = async (req, res) => {
 
 export const completeFollowUp = async (req, res) => {
   try {
-    const { error, value } = completeFollowUpSchema.validate(req.body, { abortEarly: false });
+    const { error, value } = completeFollowUpSchema.validate(req.body || {}, { abortEarly: false, stripUnknown: true });
     if (error) {
       return badRequest(res, error.details.map(d => d.message).join(', '));
     }
 
-    const followUp = await followUpService.completeFollowUpWithOutcome(req.params.id, value.outcome, req.user);
+    const followUp = await followUpService.completeFollowUpWithOutcome(req.params.id, value?.outcome, req.user);
     return ok(res, 'Follow-up completed successfully', followUp);
   } catch (error) {
     if (error.statusCode === 404) return notFound(res, error.message);

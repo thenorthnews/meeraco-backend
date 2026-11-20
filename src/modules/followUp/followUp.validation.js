@@ -22,7 +22,5 @@ export const updateFollowUpSchema = Joi.object({
 }).unknown(true);
 
 export const completeFollowUpSchema = Joi.object({
-  outcome: Joi.string().trim().required().messages({
-    'any.required': 'Outcome is required to complete follow-up'
-  })
-});
+  outcome: Joi.string().allow('', null)
+}).unknown(true);

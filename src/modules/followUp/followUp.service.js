@@ -349,7 +349,9 @@ export const completeFollowUpWithOutcome = async (id, outcome, user = null) => {
     throw error;
   }
 
-  followUp.outcome = outcome.trim();
+  if (outcome && typeof outcome === 'string') {
+    followUp.outcome = outcome.trim();
+  }
   followUp.doneAt = new Date();
   followUp.status = 'Completed';
 
@@ -366,7 +368,7 @@ export const completeFollowUpWithOutcome = async (id, outcome, user = null) => {
         followType: followUp.type,
         followUpAt: followUp.followUpAt,
         followNotes: noteVal,
-        outcome: outcome.trim(),
+        ...(followUp.outcome ? { outcome: followUp.outcome } : {}),
         status: 'Completed',
         user
       });
