@@ -361,14 +361,12 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
       description: cleanDesc,
       followType,
       followUpAt: a.followUpAt ? new Date(a.followUpAt).toISOString() : null,
-      followNotes: cleanNotes,
       outcome: a.outcome || '',
       status: a.status || '',
       performedBy: a.performedById?.name || a.performedBy || 'System',
       by: a.performedById?.name || a.performedBy || 'System',
       performedById: a.performedById?._id ? a.performedById._id.toString() : (a.performedById || null),
-      createdAt: a.createdAt,
-      at: a.createdAt
+      createdAt: a.createdAt
     };
   });
 
