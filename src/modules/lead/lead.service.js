@@ -54,7 +54,6 @@ export const formatLeadResponse = (l, extra = {}) => {
     email: l.email || '',
     stage: l.stage || 'New',
     status: l.status || 'Active',
-    leadStatus: l.stage || 'New',
     priority: l.priority || 'Warm',
     source: l.source || 'Direct',
     productId: effectiveProductId,
