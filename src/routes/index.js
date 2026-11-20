@@ -42,6 +42,6 @@ router.use('/notifications', authenticate, notificationRoutes);
 router.use('/follow-ups', authenticate, followUpRoutes);
 router.use('/followups', authenticate, followUpRoutes);
 router.post('/addFollow', authenticate, createFollowUp);
-router.post('/add-follow', authenticate, createFollowUp);
+
 
 export default router;
