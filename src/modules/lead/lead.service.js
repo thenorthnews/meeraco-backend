@@ -42,7 +42,6 @@ export const formatLeadResponse = (l, extra = {}) => {
 
   return {
     _id: id,
-    id,
     leadNumber: l.leadNumber || '',
     name: l.name || l.contactName || 'Unnamed Contact',
     company: l.company || '',
