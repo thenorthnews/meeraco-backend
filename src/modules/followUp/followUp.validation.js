@@ -5,7 +5,6 @@ export const createFollowUpSchema = Joi.object({
   type: Joi.string().valid('Call', 'Visit', 'Meeting', 'Email', 'Follow-up', 'Other').default('Call'),
   title: Joi.string().trim().allow('', null).default(''),
   followNotes: Joi.string().allow('', null),
-  notes: Joi.string().allow('', null),
   followUpAt: Joi.date().iso().required().messages({
     'any.required': 'Follow-up date and time is required'
   })
@@ -16,7 +15,6 @@ export const updateFollowUpSchema = Joi.object({
   type: Joi.string().valid('Call', 'Visit', 'Meeting', 'Email', 'Follow-up', 'Other'),
   title: Joi.string().trim().allow('', null),
   followNotes: Joi.string().allow('', null),
-  notes: Joi.string().allow('', null),
   followUpAt: Joi.date().iso(),
   doneAt: Joi.date().iso().allow(null),
   outcome: Joi.string().allow('', null),
