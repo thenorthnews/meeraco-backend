@@ -39,10 +39,6 @@ const followUpSchema = new mongoose.Schema({
     type: Date,
     required: [true, 'Follow-up date & time is required']
   },
-  dueAt: {
-    type: Date,
-    default: null
-  },
   doneAt: {
     type: Date,
     default: null
@@ -62,19 +58,9 @@ const followUpSchema = new mongoose.Schema({
   collection: 'followups'
 });
 
-followUpSchema.pre('save', function (next) {
-  if (this.followUpAt && !this.dueAt) {
-    this.dueAt = this.followUpAt;
-  } else if (this.dueAt && !this.followUpAt) {
-    this.followUpAt = this.dueAt;
-  }
-  next();
-});
-
 followUpSchema.index({ leadId: 1, followUpAt: 1 });
 followUpSchema.index({ status: 1 });
 followUpSchema.index({ followUpAt: 1 });
-followUpSchema.index({ dueAt: 1 });
 
 const FollowUp = mongoose.models.FollowUp || mongoose.model('FollowUp', followUpSchema);
 

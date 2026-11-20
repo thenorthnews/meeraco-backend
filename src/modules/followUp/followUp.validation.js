@@ -8,9 +8,10 @@ export const createFollowUpSchema = Joi.object({
   }),
   followNotes: Joi.string().allow('', null),
   notes: Joi.string().allow('', null),
-  followUpAt: Joi.date().iso().allow('', null),
-  dueAt: Joi.date().iso().allow('', null)
-}).unknown(true);
+  followUpAt: Joi.date().iso().required().messages({
+    'any.required': 'Follow-up date and time is required'
+  })
+}).unknown(false);
 
 export const updateFollowUpSchema = Joi.object({
   leadId: Joi.string().allow('', null),
@@ -18,12 +19,11 @@ export const updateFollowUpSchema = Joi.object({
   title: Joi.string().trim(),
   followNotes: Joi.string().allow('', null),
   notes: Joi.string().allow('', null),
-  followUpAt: Joi.date().iso().allow('', null),
-  dueAt: Joi.date().iso().allow('', null),
+  followUpAt: Joi.date().iso(),
   doneAt: Joi.date().iso().allow(null),
   outcome: Joi.string().allow('', null),
   status: Joi.string().valid('Pending', 'Completed', 'Overdue', 'Cancelled')
-}).unknown(true);
+}).unknown(false);
 
 export const completeFollowUpSchema = Joi.object({
   outcome: Joi.string().trim().required().messages({

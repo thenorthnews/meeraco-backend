@@ -14,13 +14,12 @@ export const fetchFollowUps = async ({ leadId, status, user = null }) => {
 
   const followUps = await FollowUp.find(query)
     .populate('leadId', 'name company phone city state stage assignedToId ownerId')
-    .sort({ followUpAt: 1, dueAt: 1 })
+    .sort({ followUpAt: 1 })
     .lean();
 
   return followUps.map(f => {
     const leadObj = f.leadId;
     const noteText = f.followNotes || f.notes || '';
-    const atTime = f.followUpAt || f.dueAt ? new Date(f.followUpAt || f.dueAt).toISOString() : null;
 
     return {
       _id: f._id.toString(),
@@ -29,8 +28,7 @@ export const fetchFollowUps = async ({ leadId, status, user = null }) => {
       title: f.title,
       followNotes: noteText,
       notes: noteText,
-      followUpAt: atTime,
-      dueAt: atTime,
+      followUpAt: f.followUpAt ? new Date(f.followUpAt).toISOString() : null,
       doneAt: f.doneAt ? new Date(f.doneAt).toISOString() : null,
       outcome: f.outcome || '',
       status: f.status || 'Pending',
@@ -66,7 +64,6 @@ export const fetchFollowUpById = async (id) => {
 
   const leadObj = followUp.leadId;
   const noteText = followUp.followNotes || followUp.notes || '';
-  const atTime = followUp.followUpAt || followUp.dueAt ? new Date(followUp.followUpAt || followUp.dueAt).toISOString() : null;
 
   return {
     _id: followUp._id.toString(),
@@ -75,8 +72,7 @@ export const fetchFollowUpById = async (id) => {
     title: followUp.title,
     followNotes: noteText,
     notes: noteText,
-    followUpAt: atTime,
-    dueAt: atTime,
+    followUpAt: followUp.followUpAt ? new Date(followUp.followUpAt).toISOString() : null,
     doneAt: followUp.doneAt ? new Date(followUp.doneAt).toISOString() : null,
     outcome: followUp.outcome || '',
     status: followUp.status || 'Pending',
@@ -94,7 +90,7 @@ export const fetchFollowUpById = async (id) => {
 
 export const createNewFollowUp = async (data, user = null) => {
   const noteText = (data.followNotes || data.notes || '').trim();
-  const targetDate = new Date(data.followUpAt || data.dueAt || new Date());
+  const targetDate = new Date(data.followUpAt || new Date());
 
   const followUp = await FollowUp.create({
     leadId: data.leadId && mongoose.Types.ObjectId.isValid(data.leadId) ? data.leadId : null,
@@ -104,7 +100,6 @@ export const createNewFollowUp = async (data, user = null) => {
     followNotes: noteText,
     notes: noteText,
     followUpAt: targetDate,
-    dueAt: targetDate,
     status: 'Pending'
   });
 
@@ -123,8 +118,6 @@ export const createNewFollowUp = async (data, user = null) => {
     }
   }
 
-  const atTime = followUp.followUpAt.toISOString();
-
   return {
     _id: followUp._id.toString(),
     id: followUp._id.toString(),
@@ -132,8 +125,7 @@ export const createNewFollowUp = async (data, user = null) => {
     title: followUp.title,
     followNotes: followUp.followNotes,
     notes: followUp.notes,
-    followUpAt: atTime,
-    dueAt: atTime,
+    followUpAt: followUp.followUpAt.toISOString(),
     status: followUp.status,
     leadId: followUp.leadId ? followUp.leadId.toString() : null,
     createdAt: followUp.createdAt.toISOString()
@@ -161,18 +153,14 @@ export const updateFollowUpContent = async (id, data, user = null) => {
     followUp.followNotes = noteVal;
     followUp.notes = noteVal;
   }
-  if (data.followUpAt || data.dueAt) {
-    const targetDate = new Date(data.followUpAt || data.dueAt);
-    followUp.followUpAt = targetDate;
-    followUp.dueAt = targetDate;
+  if (data.followUpAt) {
+    followUp.followUpAt = new Date(data.followUpAt);
   }
   if (data.status) followUp.status = data.status;
   if (data.outcome !== undefined) followUp.outcome = (data.outcome || '').trim();
   if (data.doneAt !== undefined) followUp.doneAt = data.doneAt ? new Date(data.doneAt) : null;
 
   await followUp.save();
-
-  const atTime = (followUp.followUpAt || followUp.dueAt).toISOString();
 
   return {
     _id: followUp._id.toString(),
@@ -181,8 +169,7 @@ export const updateFollowUpContent = async (id, data, user = null) => {
     title: followUp.title,
     followNotes: followUp.followNotes,
     notes: followUp.notes,
-    followUpAt: atTime,
-    dueAt: atTime,
+    followUpAt: followUp.followUpAt.toISOString(),
     doneAt: followUp.doneAt ? followUp.doneAt.toISOString() : null,
     outcome: followUp.outcome,
     status: followUp.status,
@@ -225,8 +212,6 @@ export const completeFollowUpWithOutcome = async (id, outcome, user = null) => {
     }
   }
 
-  const atTime = (followUp.followUpAt || followUp.dueAt).toISOString();
-
   return {
     _id: followUp._id.toString(),
     id: followUp._id.toString(),
@@ -234,8 +219,7 @@ export const completeFollowUpWithOutcome = async (id, outcome, user = null) => {
     title: followUp.title,
     followNotes: followUp.followNotes,
     notes: followUp.notes,
-    followUpAt: atTime,
-    dueAt: atTime,
+    followUpAt: followUp.followUpAt.toISOString(),
     doneAt: followUp.doneAt.toISOString(),
     outcome: followUp.outcome,
     status: followUp.status,
