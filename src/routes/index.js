@@ -11,6 +11,7 @@ import settingsRoutes from '../modules/settings/settings.routes.js';
 import dashboardRoutes from '../modules/dashboard/dashboard.routes.js';
 import notificationRoutes from '../modules/notification/notification.routes.js';
 import followUpRoutes from '../modules/followUp/followUp.routes.js';
+import { createFollowUp } from '../modules/followUp/followUp.controller.js';
 import { createLead } from '../modules/lead/lead.controller.js';
 import { authenticate } from '../middleware/auth.js';
 
@@ -40,5 +41,10 @@ router.use('/settings', authenticate, settingsRoutes);
 router.use('/notifications', authenticate, notificationRoutes);
 router.use('/follow-ups', authenticate, followUpRoutes);
 router.use('/followups', authenticate, followUpRoutes);
+router.post('/addFollow', authenticate, createFollowUp);
+router.post('/add-follow', authenticate, createFollowUp);
+router.post('/addFollowUp', authenticate, createFollowUp);
+router.post('/add-follow-up', authenticate, createFollowUp);
+router.post('/add-followup', authenticate, createFollowUp);
 
 export default router;

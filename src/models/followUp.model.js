@@ -25,6 +25,11 @@ const followUpSchema = new mongoose.Schema({
     required: [true, 'Follow-up title is required'],
     trim: true
   },
+  followNotes: {
+    type: String,
+    default: '',
+    trim: true
+  },
   notes: {
     type: String,
     default: '',
