@@ -141,13 +141,7 @@ async function seedDatabase() {
     address: 'Plot 42, Okhla Industrial Area Phase 2, New Delhi',
     phone: '011-40001000',
     email: 'delhi@meeraco.com',
-    active: true,
-    territories: [
-      {
-        state: 'Delhi',
-        districts: ['Central Delhi', 'East Delhi', 'New Delhi', 'North Delhi', 'North East Delhi', 'North West Delhi', 'Shahdara', 'South Delhi', 'South East Delhi', 'South West Delhi', 'West Delhi']
-      }
-    ]
+    active: true
   });
 
   const mumbaiBranch = await Branch.create({
@@ -158,13 +152,7 @@ async function seedDatabase() {
     address: 'Unit 402, Trade Centre, BKC, Bandra East, Mumbai',
     phone: '022-40001000',
     email: 'mumbai@meeraco.com',
-    active: true,
-    territories: [
-      {
-        state: 'Maharashtra',
-        districts: ['Mumbai City', 'Mumbai Suburban', 'Thane', 'Palghar', 'Raigad', 'Pune']
-      }
-    ]
+    active: true
   });
 
   const blrBranch = await Branch.create({
@@ -175,13 +163,7 @@ async function seedDatabase() {
     address: '5th Block, Koramangala Industrial Layout, Bengaluru',
     phone: '080-40001000',
     email: 'bengaluru@meeraco.com',
-    active: true,
-    territories: [
-      {
-        state: 'Karnataka',
-        districts: ['Bangalore Urban', 'Bangalore Rural', 'Ramanagara', 'Kolar']
-      }
-    ]
+    active: true
   });
   console.log('✅ Branches created (Delhi NCR, Mumbai, Bengaluru)');
 

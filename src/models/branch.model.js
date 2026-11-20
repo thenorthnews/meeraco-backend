@@ -19,15 +19,6 @@ const branchSchema = new mongoose.Schema({
   phone: { type: String, default: '' },
   email: { type: String, default: '' },
   managerId: { type: String, default: null },
-  territories: {
-    type: [
-      {
-        state: String,
-        districts: [String]
-      }
-    ],
-    default: []
-  },
   active: { type: Boolean, default: true }
 }, {
   timestamps: true

@@ -1,12 +1,6 @@
 import mongoose from 'mongoose';
 import { Branch, User, SuperAdmin } from '../../models/index.js';
 
-const DEFAULT_TERRITORIES = {
-  DEL: [{ state: 'Delhi', districts: ['Central Delhi', 'East Delhi', 'New Delhi', 'North Delhi', 'South Delhi', 'West Delhi'] }],
-  MUM: [{ state: 'Maharashtra', districts: ['Mumbai City', 'Mumbai Suburban', 'Thane', 'Palghar'] }],
-  BLR: [{ state: 'Karnataka', districts: ['Bangalore Urban', 'Bangalore Rural'] }]
-};
-
 export const fetchBranches = async ({ search, q, active, state, page = 1, limit = 10 } = {}) => {
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.max(1, Number(limit) || 10);
@@ -48,8 +42,7 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
         { code: { $regex: searchTerm, $options: 'i' } },
         { city: { $regex: searchTerm, $options: 'i' } },
         { state: { $regex: searchTerm, $options: 'i' } },
-        { gstin: { $regex: searchTerm, $options: 'i' } },
-        { 'territories.districts': { $regex: searchTerm, $options: 'i' } }
+        { gstin: { $regex: searchTerm, $options: 'i' } }
       ]
     });
   }
@@ -70,19 +63,6 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
     SuperAdmin.find().select('name email').lean(),
     Branch.find().select('_id code name').lean()
   ]);
-
-  // Backfill territories for any branch if empty
-  for (const b of branches) {
-    if (!b.territories || b.territories.length === 0) {
-      if (DEFAULT_TERRITORIES[b.code]) {
-        b.territories = DEFAULT_TERRITORIES[b.code];
-        Branch.findByIdAndUpdate(b._id, { $set: { territories: b.territories } }).catch(() => {});
-      } else if (b.state) {
-        b.territories = [{ state: b.state, districts: [b.city || b.state] }];
-        Branch.findByIdAndUpdate(b._id, { $set: { territories: b.territories } }).catch(() => {});
-      }
-    }
-  }
 
   // Build branch lookup map for code & legacy ID resolution
   const branchLookup = new Map();
@@ -140,7 +120,6 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
       managerId: mgrId,
       managerName: mgrId ? (managerNameMap.get(mgrId) || '—') : '—',
       userCount: userCountMap.get(idStr) || 0,
-      territories: Array.isArray(b.territories) ? b.territories : [],
       active: b.active !== false
     };
   });
@@ -196,13 +175,12 @@ export const fetchBranchById = async (id) => {
     managerName,
     userCount: users.length,
     users: users.map(u => ({ _id: u._id.toString(), name: u.name, email: u.email })),
-    territories: Array.isArray(branch.territories) ? branch.territories : [],
     active: branch.active !== false
   };
 };
 
 export const createNewBranch = async (data) => {
-  const { name, code, address, city, state, gstin, phone, email, managerId, territories } = data;
+  const { name, code, address, city, state, gstin, phone, email, managerId } = data;
   let cleanCode = code ? code.toUpperCase().trim() : '';
   if (!cleanCode) {
     const prefix = (city || name || 'BR').replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase() || 'BR';
@@ -238,7 +216,6 @@ export const createNewBranch = async (data) => {
     phone: phone || '',
     email: email || '',
     managerId: resolvedManagerId,
-    territories: Array.isArray(territories) ? territories : [],
     active: true
   });
 
@@ -268,7 +245,6 @@ export const createNewBranch = async (data) => {
     email: branch.email,
     managerId: branch.managerId,
     managerName,
-    territories: branch.territories,
     active: branch.active
   };
 };
@@ -310,7 +286,6 @@ export const updateExistingBranch = async (id, data) => {
       await User.findByIdAndUpdate(resolvedManagerId, { $set: { branchId: id } });
     }
   }
-  if (Array.isArray(data.territories)) updateData.territories = data.territories;
   if (typeof data.active !== 'undefined') updateData.active = Boolean(data.active);
 
   const updated = await Branch.findByIdAndUpdate(id, { $set: updateData }, { new: true }).lean();
@@ -339,7 +314,6 @@ export const updateExistingBranch = async (id, data) => {
     email: updated.email,
     managerId: updated.managerId,
     managerName,
-    territories: updated.territories,
     active: updated.active
   };
 };
