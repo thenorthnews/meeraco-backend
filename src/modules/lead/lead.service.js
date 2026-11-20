@@ -54,15 +54,6 @@ export const formatLeadResponse = (l, extra = {}) => {
     priority: l.priority || 'Warm',
     source: l.source || 'Direct',
     productId: l.productId ? (l.productId._id || l.productId).toString() : null,
-    product: l.productId && typeof l.productId === 'object' ? {
-      _id: (l.productId._id || l.productId).toString(),
-      id: (l.productId._id || l.productId).toString(),
-      name: l.productId.name,
-      kva: l.productId.kva,
-      code: l.productId.code || '',
-      price: l.productId.price || l.productId.basePrice || 0
-    } : null,
-    productName: (l.productId && typeof l.productId === 'object' ? l.productId.name : null) || l.productName || null,
     kva: l.kva ?? (l.productId?.kva ?? null),
     quantity: l.quantity || 1,
     value: l.estimatedValue || 0,
