@@ -134,14 +134,31 @@ export const resolveBranchInfo = (l, allBranchesList = []) => {
   return { branchId: resolvedBranchId, branch: resolvedBranchName || '—' };
 };
 
-export const recordActivity = async ({ leadId, type, title, description = '', user }) => {
+export const recordActivity = async ({
+  leadId,
+  type,
+  title,
+  description = '',
+  followType = null,
+  followUpAt = null,
+  followNotes = '',
+  outcome = '',
+  status = '',
+  user
+}) => {
   try {
     const rawId = user?._id || user?.id;
+    const cleanNotes = (followNotes || description || '').trim();
     const act = await LeadActivity.create({
       leadId,
       type,
       title,
-      description,
+      description: cleanNotes,
+      followType,
+      followUpAt: followUpAt ? new Date(followUpAt) : null,
+      followNotes: cleanNotes,
+      outcome: (outcome || '').trim(),
+      status: (status || '').trim(),
       performedBy: user?.name || 'System',
       performedById: toValidObjectId(rawId)
     });
@@ -235,13 +252,19 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
         const scheduledTitle = `Follow-up Scheduled: ${f.type || 'Call'}`;
         const schedTime = new Date(f.createdAt || Date.now()).toISOString();
         const schedKey = `${scheduledTitle}_${schedTime}`;
+        const rawNote = (f.followNotes || f.notes || '').trim();
+
         if (!existingKeys.has(schedKey)) {
           existingKeys.add(schedKey);
           toInsert.push({
             leadId: validLeadId,
             type: 'FOLLOW_UP',
             title: scheduledTitle,
-            description: `${f.title || ''}${f.followNotes || f.notes ? ` · Notes: ${f.followNotes || f.notes}` : ''} (Scheduled for: ${new Date(f.followUpAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })})`,
+            description: rawNote,
+            followType: f.type || 'Call',
+            followUpAt: f.followUpAt ? new Date(f.followUpAt) : null,
+            followNotes: rawNote,
+            status: f.status || 'Pending',
             performedBy: f.createdById?.name || 'System',
             createdAt: f.createdAt || new Date()
           });
@@ -257,7 +280,12 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
               leadId: validLeadId,
               type: 'FOLLOW_UP',
               title: completedTitle,
-              description: `${f.title || ''}${f.outcome ? ` · Outcome: ${f.outcome}` : ''}`,
+              description: rawNote,
+              followType: f.type || 'Call',
+              followUpAt: f.followUpAt ? new Date(f.followUpAt) : null,
+              followNotes: rawNote,
+              outcome: (f.outcome || '').trim(),
+              status: 'Completed',
               performedBy: f.createdById?.name || 'System',
               createdAt: f.doneAt || f.updatedAt || new Date()
             });
@@ -309,17 +337,40 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
       .lean()
   ]);
 
-  const items = rawItems.map(a => ({
-    _id: a._id.toString(),
-    type: a.type,
-    title: a.title,
-    description: a.description,
-    performedBy: a.performedById?.name || a.performedBy || 'System',
-    by: a.performedById?.name || a.performedBy || 'System',
-    performedById: a.performedById?._id ? a.performedById._id.toString() : (a.performedById || null),
-    createdAt: a.createdAt,
-    at: a.createdAt
-  }));
+  const items = rawItems.map(a => {
+    let cleanNotes = (a.followNotes || '').trim();
+    let cleanDesc = (a.description || '').trim();
+
+    // Clean legacy description if it has "Notes: xxx (Scheduled for: ...)"
+    if (cleanDesc.includes('Notes:') && cleanDesc.includes('(Scheduled for:')) {
+      const match = cleanDesc.match(/Notes:\s*([^(]+?)(?:\s*\(Scheduled for:|$)/i);
+      if (match) {
+        cleanNotes = match[1].trim();
+        cleanDesc = cleanNotes;
+      }
+    } else if (!cleanNotes && cleanDesc) {
+      cleanNotes = cleanDesc;
+    }
+
+    const followType = a.followType || (a.title && a.title.includes(':') ? a.title.split(':')[1].trim() : (a.type === 'FOLLOW_UP' ? 'Call' : null));
+
+    return {
+      _id: a._id.toString(),
+      type: a.type,
+      title: a.title,
+      description: cleanDesc,
+      followType,
+      followUpAt: a.followUpAt ? new Date(a.followUpAt).toISOString() : null,
+      followNotes: cleanNotes,
+      outcome: a.outcome || '',
+      status: a.status || '',
+      performedBy: a.performedById?.name || a.performedBy || 'System',
+      by: a.performedById?.name || a.performedBy || 'System',
+      performedById: a.performedById?._id ? a.performedById._id.toString() : (a.performedById || null),
+      createdAt: a.createdAt,
+      at: a.createdAt
+    };
+  });
 
   return {
     items,

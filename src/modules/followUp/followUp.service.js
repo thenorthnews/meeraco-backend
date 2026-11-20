@@ -248,7 +248,11 @@ export const createNewFollowUp = async (data, user = null) => {
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
         title: `Follow-up Scheduled: ${followUp.type}`,
-        description: `${noteText ? `Notes: ${noteText}` : `${followUp.type} follow-up scheduled`} (Scheduled for: ${targetDate.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })})`,
+        description: noteText,
+        followType: followUp.type,
+        followUpAt: targetDate,
+        followNotes: noteText,
+        status: 'Pending',
         user
       });
     } catch (err) {
@@ -299,18 +303,17 @@ export const updateFollowUpContent = async (id, data, user = null) => {
 
   if (followUp.leadId) {
     try {
-      const parts = [];
-      if (data.type) parts.push(`Type: ${data.type}`);
-      if (data.followUpAt) parts.push(`Date: ${new Date(data.followUpAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`);
-      const noteVal = (data.followNotes !== undefined ? data.followNotes : data.notes || '').trim();
-      if (noteVal) parts.push(`Notes: ${noteVal}`);
-      if (data.status) parts.push(`Status: ${data.status}`);
+      const noteVal = (data.followNotes !== undefined ? data.followNotes : data.notes !== undefined ? data.notes : followUp.followNotes || '').trim();
 
       await recordActivity({
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
         title: `Follow-up Updated: ${followUp.type}`,
-        description: `${noteVal ? `Notes: ${noteVal}` : `${followUp.type} follow-up updated`}${parts.length > 0 ? ` · ${parts.join(', ')}` : ''}`,
+        description: noteVal,
+        followType: followUp.type,
+        followUpAt: followUp.followUpAt,
+        followNotes: noteVal,
+        status: followUp.status,
         user
       });
     } catch (err) {
@@ -353,11 +356,17 @@ export const completeFollowUpWithOutcome = async (id, outcome, user = null) => {
 
   if (followUp.leadId) {
     try {
+      const noteVal = (followUp.followNotes || followUp.notes || '').trim();
       await recordActivity({
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
         title: `Follow-up Completed: ${followUp.type}`,
-        description: `${followUp.followNotes || followUp.notes || `${followUp.type} follow-up`}${outcome ? ` · Outcome: ${outcome.trim()}` : ''}`,
+        description: noteVal,
+        followType: followUp.type,
+        followUpAt: followUp.followUpAt,
+        followNotes: noteVal,
+        outcome: outcome.trim(),
+        status: 'Completed',
         user
       });
     } catch (err) {
@@ -394,11 +403,16 @@ export const removeFollowUp = async (id, user = null) => {
 
   if (followUp.leadId) {
     try {
+      const noteVal = (followUp.followNotes || followUp.notes || '').trim();
       await recordActivity({
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
         title: `Follow-up Deleted: ${followUp.type}`,
-        description: `${followUp.type} follow-up was deleted`,
+        description: noteVal,
+        followType: followUp.type,
+        followUpAt: followUp.followUpAt,
+        followNotes: noteVal,
+        status: 'Deleted',
         user
       });
     } catch (err) {

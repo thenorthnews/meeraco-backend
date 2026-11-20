@@ -20,6 +20,26 @@ const leadActivitySchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  followType: {
+    type: String,
+    default: null
+  },
+  followUpAt: {
+    type: Date,
+    default: null
+  },
+  followNotes: {
+    type: String,
+    default: ''
+  },
+  outcome: {
+    type: String,
+    default: ''
+  },
+  status: {
+    type: String,
+    default: ''
+  },
   performedBy: {
     type: String,
     default: 'System'
