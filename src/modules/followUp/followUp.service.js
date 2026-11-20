@@ -74,7 +74,11 @@ export const fetchFollowUps = async ({
   const total = await FollowUp.countDocuments(finalQuery);
 
   let mongooseQuery = FollowUp.find(finalQuery)
-    .populate('leadId', 'name company phone city state stage assignedToId ownerId')
+    .populate({
+      path: 'leadId',
+      select: 'name company phone city state stage assignedToId ownerId',
+      populate: { path: 'assignedToId', select: 'name' }
+    })
     .sort(sort);
 
   const currentPage = Math.max(1, Number(page) || 1);
@@ -104,7 +108,10 @@ export const fetchFollowUps = async ({
         name: leadObj.name,
         company: leadObj.company,
         phone: leadObj.phone,
-        stage: leadObj.stage
+        city: leadObj.city || '',
+        state: leadObj.state || '',
+        stage: leadObj.stage || '',
+        assignedTo: leadObj.assignedToId?.name || leadObj.assignedTo || 'Unassigned'
       } : null,
       createdAt: f.createdAt ? new Date(f.createdAt).toISOString() : new Date().toISOString()
     };
