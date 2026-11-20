@@ -1,18 +1,49 @@
-import { ok, created, badRequest, notFound, serverError } from '../../helpers/response.helper.js';
+import { ok, created, badRequest, notFound, serverError, paginated } from '../../helpers/response.helper.js';
 import * as followUpService from './followUp.service.js';
 import { createFollowUpSchema, updateFollowUpSchema, completeFollowUpSchema } from './followUp.validation.js';
 
 export const getFollowUps = async (req, res) => {
   try {
-    const { leadId, status } = req.query;
-    const followUps = await followUpService.fetchFollowUps({
+    const { leadId, status, page, limit, search, type } = req.query;
+    console.log("🚀 ~ getFollowUps ~ status:", status);
+    console.log("🚀 ~ getFollowUps ~ leadId:", leadId);
+    console.log("🚀 ~ getFollowUps ~ page:", page, "limit:", limit);
+    const result = await followUpService.fetchFollowUps({
       leadId,
       status,
+      page: page !== undefined ? Number(page) : undefined,
+      limit: limit !== undefined ? Number(limit) : undefined,
+      search,
+      type,
       user: req.user
     });
-    return ok(res, 'Follow-ups fetched successfully', followUps);
+
+    if (page !== undefined || limit !== undefined) {
+      return paginated(res, {
+        items: result.items,
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+        message: 'Follow-ups fetched successfully'
+      });
+    }
+
+    return ok(res, 'Follow-ups fetched successfully', result.items || result);
   } catch (error) {
     return serverError(res, 'Failed to fetch follow-ups', error);
+  }
+};
+
+export const getFollowUpCounts = async (req, res) => {
+  try {
+    const { leadId } = req.query;
+    const counts = await followUpService.fetchFollowUpCounts({
+      leadId,
+      user: req.user
+    });
+    return ok(res, 'Follow-up counts fetched successfully', counts);
+  } catch (error) {
+    return serverError(res, 'Failed to fetch follow-up counts', error);
   }
 };
 

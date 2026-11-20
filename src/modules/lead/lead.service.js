@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Lead, User, Branch, Customer, LeadActivity, SuperAdmin, Quotation } from '../../models/index.js';
+import { Lead, User, Branch, Customer, LeadActivity, SuperAdmin, Quotation, Product } from '../../models/index.js';
 import logger from '../../helpers/logger.js';
 import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/socket.js';
 import { createNotification, notifyManagersAndAdmins } from '../notification/notification.service.js';
@@ -42,22 +42,32 @@ export const formatLeadResponse = (l, extra = {}) => {
 
   return {
     _id: id,
+    id,
     leadNumber: l.leadNumber || '',
     name: l.name || l.contactName || 'Unnamed Contact',
     company: l.company || '',
     phone: l.phone || '',
     email: l.email || '',
     stage: l.stage || 'New',
-    status: l.stage || l.status || 'New',
+    status: l.status || 'Active',
     leadStatus: l.stage || 'New',
     priority: l.priority || 'Warm',
     source: l.source || 'Direct',
-    status: l.status || 'Active',
     productId: l.productId ? (l.productId._id || l.productId).toString() : null,
-    product: l.productId && typeof l.productId === 'object' ? l.productId : null,
-    kva: l.kva ?? null,
+    product: l.productId && typeof l.productId === 'object' ? {
+      _id: (l.productId._id || l.productId).toString(),
+      id: (l.productId._id || l.productId).toString(),
+      name: l.productId.name,
+      kva: l.productId.kva,
+      code: l.productId.code || '',
+      price: l.productId.price || l.productId.basePrice || 0
+    } : null,
+    productName: (l.productId && typeof l.productId === 'object' ? l.productId.name : null) || l.productName || null,
+    kva: l.kva ?? (l.productId?.kva ?? null),
     quantity: l.quantity || 1,
+    value: l.estimatedValue || 0,
     estimatedValue: l.estimatedValue || 0,
+    expectedClose: l.expectedClose ? new Date(l.expectedClose).toISOString() : null,
     state: l.state || '',
     district: l.district || '',
     city: l.city || '',
@@ -445,6 +455,7 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
     Lead.countDocuments(query),
     Lead.find(query)
       .select('-activity -stageHistory')
+      .populate('productId', 'name kva code price basePrice engineMake alternatorMake')
       .populate('assignedToId', 'name email mobile branchId')
       .populate('assignedById', 'name email mobile branchId')
       .populate('createdById', 'name email mobile branchId')
@@ -509,6 +520,7 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
 export const fetchLeadById = async (id, user) => {
   const [lead, dbActivities] = await Promise.all([
     Lead.findById(id)
+      .populate('productId', 'name kva code price basePrice engineMake alternatorMake specs')
       .populate('assignedToId', 'name email mobile')
       .populate('assignedById', 'name email mobile')
       .populate('createdById', 'name email mobile')
@@ -619,6 +631,15 @@ export const createNewLead = async (data, user) => {
     }
   }
 
+  let cleanProductId = null;
+  const rawPid = data.productId?._id || data.productId?.id || data.productId;
+  if (rawPid && /^[0-9a-fA-F]{24}$/.test(String(rawPid))) {
+    cleanProductId = new mongoose.Types.ObjectId(String(rawPid));
+  } else if (data.kva) {
+    const prodMatch = await Product.findOne({ kva: Number(data.kva) });
+    if (prodMatch) cleanProductId = prodMatch._id;
+  }
+
   const lead = await Lead.create({
     leadNumber,
     name: contactName,
@@ -635,7 +656,7 @@ export const createNewLead = async (data, user) => {
     stage: data.stage || 'New',
     status: 'Active',
     active: true,
-    productId: data.productId && mongoose.Types.ObjectId.isValid(data.productId) ? data.productId : null,
+    productId: cleanProductId,
     kva: Number(data.kva) || null,
     quantity: Number(data.quantity) || 1,
     estimatedValue: Number(data.value || data.estimatedValue) || 0,
@@ -690,6 +711,8 @@ export const createNewLead = async (data, user) => {
     io.emit('lead:created', lead);
   }
 
+  await lead.populate('productId', 'name kva code price basePrice engineMake alternatorMake');
+
   return formatLeadResponse(lead, {
     assignedTo: assignedToName,
     assignedBy: assignedByName
@@ -729,11 +752,19 @@ export const updateLeadDetails = async (id, data, user) => {
     lead.priority = data.priority;
   }
   if (data.productId !== undefined) {
-    if (data.productId && mongoose.Types.ObjectId.isValid(data.productId)) {
-      lead.productId = data.productId;
+    const rawPid = data.productId?._id || data.productId?.id || data.productId;
+    if (rawPid && /^[0-9a-fA-F]{24}$/.test(String(rawPid))) {
+      lead.productId = new mongoose.Types.ObjectId(String(rawPid));
+    } else if (!rawPid && (data.kva || lead.kva)) {
+      const prodMatch = await Product.findOne({ kva: Number(data.kva || lead.kva) });
+      lead.productId = prodMatch ? prodMatch._id : null;
     } else {
       lead.productId = null;
     }
+  } else if (!lead.productId && (data.kva || lead.kva)) {
+    const targetKva = Number(data.kva || lead.kva);
+    const prodMatch = await Product.findOne({ kva: targetKva });
+    if (prodMatch) lead.productId = prodMatch._id;
   }
   if (data.kva !== undefined) {
     const parsedKva = Number(data.kva);
@@ -849,6 +880,8 @@ export const updateLeadDetails = async (id, data, user) => {
 
   await lead.save();
 
+  await lead.populate('productId', 'name kva code price basePrice engineMake alternatorMake');
+
   try {
     const io = getIO();
     if (io) {
@@ -857,6 +890,8 @@ export const updateLeadDetails = async (id, data, user) => {
   } catch (err) {
     logger.warn('Failed to emit lead:updated socket event:', err.message);
   }
+
+  await lead.populate('productId', 'name kva code price basePrice engineMake alternatorMake');
 
   return formatLeadResponse(lead);
 };
@@ -1101,6 +1136,8 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
   } catch (err) {
     logger.warn('Failed to emit lead:stage_changed socket event:', err.message);
   }
+
+  await lead.populate('productId', 'name kva code price basePrice engineMake alternatorMake');
 
   return formatLeadResponse(lead);
 };
