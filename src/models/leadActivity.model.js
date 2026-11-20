@@ -9,8 +9,8 @@ const leadActivitySchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['CREATED', 'EDITED', 'STAGE_CHANGE', 'REASSIGNED', 'NOTE_ADDED', 'FOLLOW_UP', 'STATUS_CHANGE', 'QUOTATION'],
-    default: 'EDITED'
+    default: 'FOLLOW_UP',
+    trim: true
   },
   title: {
     type: String,

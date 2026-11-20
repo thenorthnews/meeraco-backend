@@ -195,9 +195,9 @@ export const createNewFollowUp = async (data, user = null) => {
     try {
       await recordActivity({
         leadId: followUp.leadId,
-        type: 'FOLLOW_UP_ADDED',
-        title: `Follow-up scheduled: ${followUp.type}`,
-        description: `${followUp.title} (At: ${targetDate.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })})`,
+        type: 'FOLLOW_UP',
+        title: `Follow-up Scheduled: ${followUp.type}`,
+        description: `${followUp.title}${noteText ? ` · Notes: ${noteText}` : ''} (Scheduled for: ${targetDate.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })})`,
         user
       });
     } catch (err) {
@@ -248,6 +248,27 @@ export const updateFollowUpContent = async (id, data, user = null) => {
 
   await followUp.save();
 
+  if (followUp.leadId) {
+    try {
+      const parts = [];
+      if (data.type) parts.push(`Type: ${data.type}`);
+      if (data.followUpAt) parts.push(`Date: ${new Date(data.followUpAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`);
+      const noteVal = (data.followNotes !== undefined ? data.followNotes : data.notes || '').trim();
+      if (noteVal) parts.push(`Notes: ${noteVal}`);
+      if (data.status) parts.push(`Status: ${data.status}`);
+
+      await recordActivity({
+        leadId: followUp.leadId,
+        type: 'FOLLOW_UP',
+        title: `Follow-up Updated: ${followUp.type}`,
+        description: `${followUp.title}${parts.length > 0 ? ` · ${parts.join(', ')}` : ''}`,
+        user
+      });
+    } catch (err) {
+      console.warn('Lead activity log on follow-up update:', err.message);
+    }
+  }
+
   return {
     _id: followUp._id.toString(),
     type: followUp.type,
@@ -287,9 +308,9 @@ export const completeFollowUpWithOutcome = async (id, outcome, user = null) => {
     try {
       await recordActivity({
         leadId: followUp.leadId,
-        type: 'FOLLOW_UP_COMPLETED',
-        title: `Follow-up completed: ${followUp.type}`,
-        description: `${followUp.title} · Outcome: ${followUp.outcome}`,
+        type: 'FOLLOW_UP',
+        title: `Follow-up Completed: ${followUp.type}`,
+        description: `${followUp.title}${outcome ? ` · Outcome: ${outcome.trim()}` : ''}`,
         user
       });
     } catch (err) {
@@ -325,6 +346,20 @@ export const removeFollowUp = async (id, user = null) => {
     const error = new Error('Follow-up not found');
     error.statusCode = 404;
     throw error;
+  }
+
+  if (followUp.leadId) {
+    try {
+      await recordActivity({
+        leadId: followUp.leadId,
+        type: 'FOLLOW_UP',
+        title: `Follow-up Deleted: ${followUp.type}`,
+        description: `Follow-up "${followUp.title}" was deleted`,
+        user
+      });
+    } catch (err) {
+      console.warn('Lead activity log on follow-up removal:', err.message);
+    }
   }
 
   return { success: true, message: 'Follow-up removed successfully' };

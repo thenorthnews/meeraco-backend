@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Lead, User, Branch, Customer, LeadActivity, SuperAdmin, Quotation, Product } from '../../models/index.js';
+import { Lead, User, Branch, Customer, LeadActivity, SuperAdmin, Quotation, Product, FollowUp } from '../../models/index.js';
 import logger from '../../helpers/logger.js';
 import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/socket.js';
 import { createNotification, notifyManagersAndAdmins } from '../notification/notification.service.js';
@@ -137,7 +137,7 @@ export const resolveBranchInfo = (l, allBranchesList = []) => {
 export const recordActivity = async ({ leadId, type, title, description = '', user }) => {
   try {
     const rawId = user?._id || user?.id;
-    return await LeadActivity.create({
+    const act = await LeadActivity.create({
       leadId,
       type,
       title,
@@ -145,6 +145,10 @@ export const recordActivity = async ({ leadId, type, title, description = '', us
       performedBy: user?.name || 'System',
       performedById: toValidObjectId(rawId)
     });
+    try {
+      getIO()?.emit('lead:updated', { leadId: String(leadId) });
+    } catch {}
+    return act;
   } catch (err) {
     logger.error('Failed to insert LeadActivity record:', err);
   }
@@ -213,6 +217,62 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
     }
   }
 
+  // 2. Synchronize follow-up records into LeadActivity so all past & present follow-ups appear in History
+  try {
+    const leadFollowUps = await FollowUp.find({ leadId: validLeadId }).populate('createdById', 'name').lean();
+    if (leadFollowUps && leadFollowUps.length > 0) {
+      const existingFollowActivities = await LeadActivity.find({
+        leadId: validLeadId,
+        type: { $in: ['FOLLOW_UP', 'FOLLOW_UP_ADDED', 'FOLLOW_UP_COMPLETED'] }
+      }).select('title createdAt').lean();
+
+      const existingKeys = new Set(
+        existingFollowActivities.map(a => `${a.title}_${new Date(a.createdAt).toISOString()}`)
+      );
+
+      const toInsert = [];
+      leadFollowUps.forEach(f => {
+        const scheduledTitle = `Follow-up Scheduled: ${f.type || 'Call'}`;
+        const schedTime = new Date(f.createdAt || Date.now()).toISOString();
+        const schedKey = `${scheduledTitle}_${schedTime}`;
+        if (!existingKeys.has(schedKey)) {
+          existingKeys.add(schedKey);
+          toInsert.push({
+            leadId: validLeadId,
+            type: 'FOLLOW_UP',
+            title: scheduledTitle,
+            description: `${f.title || ''}${f.followNotes || f.notes ? ` · Notes: ${f.followNotes || f.notes}` : ''} (Scheduled for: ${new Date(f.followUpAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })})`,
+            performedBy: f.createdById?.name || 'System',
+            createdAt: f.createdAt || new Date()
+          });
+        }
+
+        if (f.doneAt || f.status === 'Completed') {
+          const completedTitle = `Follow-up Completed: ${f.type || 'Call'}`;
+          const compTime = new Date(f.doneAt || f.updatedAt || Date.now()).toISOString();
+          const compKey = `${completedTitle}_${compTime}`;
+          if (!existingKeys.has(compKey)) {
+            existingKeys.add(compKey);
+            toInsert.push({
+              leadId: validLeadId,
+              type: 'FOLLOW_UP',
+              title: completedTitle,
+              description: `${f.title || ''}${f.outcome ? ` · Outcome: ${f.outcome}` : ''}`,
+              performedBy: f.createdById?.name || 'System',
+              createdAt: f.doneAt || f.updatedAt || new Date()
+            });
+          }
+        }
+      });
+
+      if (toInsert.length > 0) {
+        await LeadActivity.insertMany(toInsert);
+      }
+    }
+  } catch (syncErr) {
+    logger.warn('Follow-up activity sync note:', syncErr.message);
+  }
+
   const query = { leadId: validLeadId };
 
   // Filter support: 'all' | 'notes' | 'followups' | 'quotations'
@@ -226,7 +286,7 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
       ];
     } else if (f === 'followups' || f === 'followup' || f === 'follow_up') {
       query.$or = [
-        { type: { $in: ['FOLLOW_UP', 'CALL'] } },
+        { type: { $in: ['FOLLOW_UP', 'FOLLOW_UP_ADDED', 'FOLLOW_UP_COMPLETED', 'CALL', 'VISIT', 'MEETING', 'EMAIL'] } },
         { title: /follow/i },
         { description: /follow/i }
       ];
