@@ -53,6 +53,8 @@ export const formatLeadResponse = (l, extra = {}) => {
     priority: l.priority || 'Warm',
     source: l.source || 'Direct',
     status: l.status || 'Active',
+    productId: l.productId ? (l.productId._id || l.productId).toString() : null,
+    product: l.productId && typeof l.productId === 'object' ? l.productId : null,
     kva: l.kva ?? null,
     quantity: l.quantity || 1,
     estimatedValue: l.estimatedValue || 0,
@@ -633,6 +635,7 @@ export const createNewLead = async (data, user) => {
     stage: data.stage || 'New',
     status: 'Active',
     active: true,
+    productId: data.productId && mongoose.Types.ObjectId.isValid(data.productId) ? data.productId : null,
     kva: Number(data.kva) || null,
     quantity: Number(data.quantity) || 1,
     estimatedValue: Number(data.value || data.estimatedValue) || 0,
@@ -724,6 +727,13 @@ export const updateLeadDetails = async (id, data, user) => {
   if (data.priority && data.priority !== lead.priority) {
     changes.push(`Priority changed to ${data.priority}`);
     lead.priority = data.priority;
+  }
+  if (data.productId !== undefined) {
+    if (data.productId && mongoose.Types.ObjectId.isValid(data.productId)) {
+      lead.productId = data.productId;
+    } else {
+      lead.productId = null;
+    }
   }
   if (data.kva !== undefined) {
     const parsedKva = Number(data.kva);

@@ -30,6 +30,7 @@ export const createLeadSchema = Joi.object({
   priority: Joi.string().valid('Hot', 'Warm', 'Cold').default('Warm'),
   stage: Joi.string().valid('New', 'Contacted', 'Qualified', 'Negotiation', 'Won', 'Lost', 'ProposalSent').default('New'),
 
+  productId: Joi.string().allow('', null),
   kva: optionalNumber,
   quantity: optionalNumber.default(1),
   estimatedValue: optionalNumber,
@@ -62,6 +63,7 @@ export const updateLeadSchema = Joi.object({
   stage: Joi.string().allow('', null),
   active: Joi.boolean().allow(null),
 
+  productId: Joi.string().allow('', null),
   kva: optionalNumber,
   quantity: optionalNumber,
   estimatedValue: optionalNumber,

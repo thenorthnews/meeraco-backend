@@ -34,6 +34,7 @@ const leadSchema = new mongoose.Schema({
   active: { type: Boolean, default: true },
   lossReason: { type: String, default: null },
 
+  productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null, set: sanitizeObjectId },
   kva: { type: Number, default: null },
   quantity: { type: Number, default: 1 },
   estimatedValue: { type: Number, default: 0 },
