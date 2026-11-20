@@ -247,7 +247,7 @@ export const createNewFollowUp = async (data, user = null) => {
       await recordActivity({
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
-        title: `Follow-up Scheduled: ${followUp.type}`,
+        title: followUp.type,
         description: noteText,
         followType: followUp.type,
         followUpAt: targetDate,
@@ -308,7 +308,7 @@ export const updateFollowUpContent = async (id, data, user = null) => {
       await recordActivity({
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
-        title: `Follow-up Updated: ${followUp.type}`,
+        title: followUp.type,
         description: noteVal,
         followType: followUp.type,
         followUpAt: followUp.followUpAt,
@@ -360,7 +360,7 @@ export const completeFollowUpWithOutcome = async (id, outcome, user = null) => {
       await recordActivity({
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
-        title: `Follow-up Completed: ${followUp.type}`,
+        title: followUp.type,
         description: noteVal,
         followType: followUp.type,
         followUpAt: followUp.followUpAt,
@@ -407,7 +407,7 @@ export const removeFollowUp = async (id, user = null) => {
       await recordActivity({
         leadId: followUp.leadId,
         type: 'FOLLOW_UP',
-        title: `Follow-up Deleted: ${followUp.type}`,
+        title: followUp.type,
         description: noteVal,
         followType: followUp.type,
         followUpAt: followUp.followUpAt,

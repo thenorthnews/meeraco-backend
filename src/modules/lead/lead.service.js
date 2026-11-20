@@ -249,7 +249,7 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
 
       const toInsert = [];
       leadFollowUps.forEach(f => {
-        const scheduledTitle = `Follow-up Scheduled: ${f.type || 'Call'}`;
+        const scheduledTitle = f.type || 'Call';
         const schedTime = new Date(f.createdAt || Date.now()).toISOString();
         const schedKey = `${scheduledTitle}_${schedTime}`;
         const rawNote = (f.followNotes || f.notes || '').trim();
@@ -271,7 +271,7 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
         }
 
         if (f.doneAt || f.status === 'Completed') {
-          const completedTitle = `Follow-up Completed: ${f.type || 'Call'}`;
+          const completedTitle = f.type || 'Call';
           const compTime = new Date(f.doneAt || f.updatedAt || Date.now()).toISOString();
           const compKey = `${completedTitle}_${compTime}`;
           if (!existingKeys.has(compKey)) {
@@ -352,12 +352,14 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
       cleanNotes = cleanDesc;
     }
 
-    const followType = a.followType || (a.title && a.title.includes(':') ? a.title.split(':')[1].trim() : (a.type === 'FOLLOW_UP' ? 'Call' : null));
+    const isFollowUp = (a.type || '').toUpperCase().includes('FOLLOW');
+    const followType = a.followType || (a.title && a.title.includes(':') ? a.title.split(':')[1].trim() : (isFollowUp ? (a.title || 'Call') : null));
+    const displayTitle = isFollowUp ? (followType || a.title || 'Call') : a.title;
 
     return {
       _id: a._id.toString(),
       type: a.type,
-      title: a.title,
+      title: displayTitle,
       description: cleanDesc,
       followType,
       followUpAt: a.followUpAt ? new Date(a.followUpAt).toISOString() : null,
