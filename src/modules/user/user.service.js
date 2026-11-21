@@ -27,7 +27,7 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
     User.find(query)
       .populate('roleId', 'name scope isSystem')
       .populate('branchId', 'name code')
-      .sort({ createdAt: 1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limitNum)
       .lean(),
@@ -62,7 +62,7 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
       roleId: u.roleId?._id?.toString() || u.roleId,
       roleName: u.roleId?.name || 'User',
       branchId: u.branchId?._id?.toString() || null,
-      branchName: u.branchId?.name || 'â€”',
+      branchName: u.branchId?.name || '—',
       managerId: mgrIdStr || null,
       reportsTo: reportsToName,
       active: u.active,
