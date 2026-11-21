@@ -51,9 +51,9 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
 
   const total = await Branch.countDocuments(query);
 
-  // Fetch paginated branches from MongoDB
+  // Fetch paginated branches from MongoDB (newest first)
   const branches = await Branch.find(query)
-    .sort({ name: 1 })
+    .sort({ createdAt: -1, _id: -1 })
     .skip(skip)
     .limit(limitNum)
     .lean();
