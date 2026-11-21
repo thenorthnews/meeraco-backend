@@ -5,7 +5,7 @@ const optionalNumber = Joi.alternatives().try(
   Joi.string().regex(/^[0-9.]*$/).allow('', null)
 ).allow(null);
 
-const phoneRegex = /^[6-9]\d{9}$/;
+const phoneRegex = /^\d{10}$/;
 
 export const createLeadSchema = Joi.object({
   name: Joi.string().trim().min(2).max(100).required().messages({
@@ -15,7 +15,7 @@ export const createLeadSchema = Joi.object({
   }),
   phone: Joi.string().trim().pattern(phoneRegex).required().messages({
     'string.empty': 'Mobile number is required',
-    'string.pattern.base': 'Mobile number must be a valid 10-digit number starting with 6-9',
+    'string.pattern.base': 'Mobile number must be a valid 10-digit number',
     'any.required': 'Mobile number is required'
   }),
   email: Joi.string().trim().email({ tlds: { allow: false } }).required().messages({

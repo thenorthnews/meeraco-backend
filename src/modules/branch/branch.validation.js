@@ -1,6 +1,6 @@
 import Joi from 'joi';
 
-const phoneRegex = /^[6-9]\d{9}$/;
+const phoneRegex = /^\d{10}$/;
 
 export const createBranchSchema = Joi.object({
   name: Joi.string().trim().min(2).max(100).required().messages({
@@ -34,7 +34,7 @@ export const createBranchSchema = Joi.object({
   }),
   phone: Joi.string().trim().pattern(phoneRegex).required().messages({
     'string.empty': 'Phone number is required',
-    'string.pattern.base': 'Phone number must be a valid 10-digit mobile number starting with 6-9',
+    'string.pattern.base': 'Phone number must be a valid 10-digit number',
     'any.required': 'Phone number is required'
   }),
   email: Joi.string().trim().email({ tlds: { allow: false } }).required().messages({

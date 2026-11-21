@@ -3,7 +3,7 @@ export const isEmail = (str) => {
 };
 
 export const isPhone = (str) => {
-  return /^[6-9]\d{9}$/.test(String(str).replace(/[\s-]/g, ''));
+  return /^\d{10}$/.test(String(str).replace(/[\s-]/g, ''));
 };
 
 export const isGSTIN = (str) => {
