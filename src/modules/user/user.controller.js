@@ -38,6 +38,10 @@ export const createUser = async (req, res) => {
     if (error.statusCode === 400) {
       return badRequest(res, error.message);
     }
+    if (error.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0] || 'field';
+      return badRequest(res, `A user with this ${field} already exists`);
+    }
     return serverError(res, 'Failed to create user', error);
   }
 };
@@ -59,6 +63,10 @@ export const updateUser = async (req, res) => {
   } catch (error) {
     if (error.statusCode === 400) return badRequest(res, error.message);
     if (error.statusCode === 404) return notFound(res, error.message);
+    if (error.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0] || 'field';
+      return badRequest(res, `A user with this ${field} already exists`);
+    }
     return serverError(res, 'Failed to update user', error);
   }
 };

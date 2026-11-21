@@ -104,11 +104,23 @@ export const createNewUser = async (data) => {
   const { name, email, password, mobile, phone, roleId, roleName, branchId, managerId, districts, active, mobileAccess } = data;
 
   const cleanEmail = email.toLowerCase().trim();
-  const existing = await User.findOne({ email: cleanEmail });
-  if (existing) {
-    const error = new Error('A user with this email already exists');
+  const existingEmail = await User.findOne({ email: cleanEmail });
+  if (existingEmail) {
+    const error = new Error('A user with this email address already exists');
     error.statusCode = 400;
     throw error;
+  }
+
+  const cleanMobile = (mobile || phone || '').trim();
+  if (cleanMobile) {
+    const existingMobile = await User.findOne({
+      $or: [{ mobile: cleanMobile }, { phone: cleanMobile }]
+    });
+    if (existingMobile) {
+      const error = new Error('A user with this mobile number already exists');
+      error.statusCode = 400;
+      throw error;
+    }
   }
 
   // Safely resolve roleId to a valid MongoDB Role ObjectId
@@ -232,8 +244,32 @@ export const updateExistingUser = async (id, data) => {
 
   const updateData = {};
   if (data.name) updateData.name = data.name.trim();
-  if (data.email) updateData.email = data.email.toLowerCase().trim();
-  if (data.mobile || data.phone) updateData.mobile = (data.mobile || data.phone).trim();
+  if (data.email) {
+    const cleanEmail = data.email.toLowerCase().trim();
+    const existingEmail = await User.findOne({
+      _id: { $ne: id },
+      email: cleanEmail
+    });
+    if (existingEmail) {
+      const error = new Error('A user with this email address already exists');
+      error.statusCode = 400;
+      throw error;
+    }
+    updateData.email = cleanEmail;
+  }
+  const cleanMobile = (data.mobile || data.phone || '').trim();
+  if (cleanMobile) {
+    const existingMobile = await User.findOne({
+      _id: { $ne: id },
+      $or: [{ mobile: cleanMobile }, { phone: cleanMobile }]
+    });
+    if (existingMobile) {
+      const error = new Error('A user with this mobile number already exists');
+      error.statusCode = 400;
+      throw error;
+    }
+    updateData.mobile = cleanMobile;
+  }
   if (typeof data.active !== 'undefined') updateData.active = Boolean(data.active);
   if (typeof data.mobileAccess !== 'undefined') updateData.mobileAccess = Boolean(data.mobileAccess);
   if (typeof data.branchId !== 'undefined') {
