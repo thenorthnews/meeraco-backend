@@ -1,6 +1,6 @@
 import { ok, created, badRequest, notFound, serverError, paginated } from '../../helpers/response.helper.js';
 import * as branchService from './branch.service.js';
-import { createBranchSchema } from './branch.validation.js';
+import { createBranchSchema, updateBranchSchema } from './branch.validation.js';
 
 export const getBranches = async (req, res) => {
   try {
@@ -54,7 +54,11 @@ export const createBranch = async (req, res) => {
 
 export const updateBranch = async (req, res) => {
   try {
-    const updated = await branchService.updateExistingBranch(req.params.id, req.body);
+    const { error, value } = updateBranchSchema.validate(req.body, { abortEarly: false, stripUnknown: true });
+    if (error) {
+      return badRequest(res, error.details.map(d => d.message).join(', '));
+    }
+    const updated = await branchService.updateExistingBranch(req.params.id, value);
     return ok(res, 'Branch updated successfully', updated);
   } catch (error) {
     if (error.statusCode === 400) return badRequest(res, error.message);
