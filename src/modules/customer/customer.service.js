@@ -111,11 +111,10 @@ const formatCustomer = (c) => {
     name: compName,
     companyName: compName,
     type: c.type || 'Business',
-    industry: c.industry || c.segment || '',
-    segment: c.segment || c.industry || 'Industrial',
+    industry: c.industry || '',
     gstin: c.gstin || '',
-    pan: c.pan || '',
     billingAddress: c.billingAddress || '',
+    siteAddressSameAsBilling: c.siteAddressSameAsBilling !== false,
     siteAddresses: c.siteAddresses || [],
     city: c.city || '',
     district: c.district || '',
@@ -130,7 +129,6 @@ const formatCustomer = (c) => {
     contacts: (c.contacts || []).map(ct => ({
       _id: ct._id ? ct._id.toString() : (ct.id || 'c-1'),
       name: ct.name || '',
-      designation: ct.designation || '',
       mobile: ct.mobile || ct.phone || '',
       email: ct.email || '',
       primary: Boolean(ct.primary)
@@ -425,16 +423,24 @@ export const createNewCustomer = async (data, user) => {
     });
   }
 
+  const siteSame = data.siteAddressSameAsBilling !== false;
+  let sites = Array.isArray(data.siteAddresses) ? data.siteAddresses : [];
+  if (data.siteText && typeof data.siteText === 'string') {
+    sites = data.siteText.split('\n').map(s => s.trim()).filter(Boolean);
+  }
+  if (siteSame && data.billingAddress && (!sites.length || sites.length === 0)) {
+    sites = [data.billingAddress];
+  }
+
   const newDoc = await Customer.create({
     customerNumber,
     name: compName,
     companyName: compName,
     type: data.type || data.customerType || 'Business',
-    industry: data.industry || data.segment || '',
-    segment: data.segment || data.industry || 'Industrial',
+    industry: data.industry || '',
     gstin: (data.gstin || '').toUpperCase().trim(),
-    pan: (data.pan || '').toUpperCase().trim(),
     billingAddress: data.billingAddress || '',
+    siteAddressSameAsBilling: siteSame,
     siteAddresses: sites,
     city: data.city || '',
     district: data.district || '',
@@ -476,17 +482,18 @@ export const updateExistingCustomer = async (id, data, user) => {
   }
   if (data.type || data.customerType) updateFields.type = data.type || data.customerType;
   if (typeof data.industry !== 'undefined') updateFields.industry = data.industry;
-  if (typeof data.segment !== 'undefined') updateFields.segment = data.segment;
   if (typeof data.gstin !== 'undefined') updateFields.gstin = (data.gstin || '').toUpperCase().trim();
-  if (typeof data.pan !== 'undefined') updateFields.pan = (data.pan || '').toUpperCase().trim();
   if (typeof data.billingAddress !== 'undefined') updateFields.billingAddress = data.billingAddress;
+  if (typeof data.siteAddressSameAsBilling !== 'undefined') updateFields.siteAddressSameAsBilling = Boolean(data.siteAddressSameAsBilling);
   if (typeof data.city !== 'undefined') updateFields.city = data.city;
   if (typeof data.district !== 'undefined') updateFields.district = data.district;
   if (typeof data.state !== 'undefined') updateFields.state = data.state;
   if (typeof data.pincode !== 'undefined') updateFields.pincode = data.pincode;
   if (typeof data.active !== 'undefined') updateFields.active = Boolean(data.active);
 
-  if (data.siteText && typeof data.siteText === 'string') {
+  if (typeof data.siteAddressSameAsBilling !== 'undefined' && data.siteAddressSameAsBilling && (data.billingAddress || existing.billingAddress)) {
+    updateFields.siteAddresses = [data.billingAddress || existing.billingAddress];
+  } else if (data.siteText && typeof data.siteText === 'string') {
     updateFields.siteAddresses = data.siteText.split('\n').map(s => s.trim()).filter(Boolean);
   } else if (Array.isArray(data.siteAddresses)) {
     updateFields.siteAddresses = data.siteAddresses;

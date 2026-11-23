@@ -4,23 +4,21 @@ const contactItemSchema = Joi.object({
   id: Joi.string().allow('', null),
   _id: Joi.string().allow('', null),
   name: Joi.string().allow('', null),
-  designation: Joi.string().allow('', null),
   mobile: Joi.string().allow('', null),
   phone: Joi.string().allow('', null),
   email: Joi.string().allow('', null),
-  primary: Joi.boolean().default(false)
+  primary: Joi.boolean().default(true)
 });
 
 export const createCustomerSchema = Joi.object({
   name: Joi.string().trim().allow('', null),
   companyName: Joi.string().trim().allow('', null),
-  type: Joi.string().allow('', null).default('Business'),
+  type: Joi.string().valid('Business', 'Individual').default('Business'),
   customerType: Joi.string().allow('', null),
   industry: Joi.string().allow('', null),
-  segment: Joi.string().allow('', null),
   gstin: Joi.string().trim().allow('', null),
-  pan: Joi.string().trim().allow('', null),
   billingAddress: Joi.string().allow('', null),
+  siteAddressSameAsBilling: Joi.boolean().default(true),
   siteAddresses: Joi.array().items(Joi.string().allow('', null)).allow(null),
   siteText: Joi.string().allow('', null),
   city: Joi.string().allow('', null),
@@ -44,13 +42,12 @@ export const createCustomerSchema = Joi.object({
 export const updateCustomerSchema = Joi.object({
   name: Joi.string().trim().allow('', null),
   companyName: Joi.string().trim().allow('', null),
-  type: Joi.string().allow('', null),
+  type: Joi.string().valid('Business', 'Individual'),
   customerType: Joi.string().allow('', null),
   industry: Joi.string().allow('', null),
-  segment: Joi.string().allow('', null),
   gstin: Joi.string().trim().allow('', null),
-  pan: Joi.string().trim().allow('', null),
   billingAddress: Joi.string().allow('', null),
+  siteAddressSameAsBilling: Joi.boolean(),
   siteAddresses: Joi.array().items(Joi.string().allow('', null)).allow(null),
   siteText: Joi.string().allow('', null),
   city: Joi.string().allow('', null),

@@ -2,10 +2,9 @@ import mongoose from 'mongoose';
 
 const contactSubSchema = new mongoose.Schema({
   name: { type: String, default: '' },
-  designation: { type: String, default: '' },
   mobile: { type: String, default: '' },
   email: { type: String, default: '' },
-  primary: { type: Boolean, default: false }
+  primary: { type: Boolean, default: true }
 }, { _id: true, id: true });
 
 const productSubSchema = new mongoose.Schema({
@@ -26,13 +25,12 @@ const customerSchema = new mongoose.Schema({
   customerNumber: { type: String, required: true, unique: true },
   name: { type: String, default: '' },
   companyName: { type: String, required: true },
-  type: { type: String, default: 'Business' },
+  type: { type: String, enum: ['Business', 'Individual'], default: 'Business' },
   industry: { type: String, default: '' },
-  segment: { type: String, default: 'Industrial' },
   source: { type: String, default: 'Manual' },
   gstin: { type: String, default: '' },
-  pan: { type: String, default: '' },
   billingAddress: { type: String, default: '' },
+  siteAddressSameAsBilling: { type: Boolean, default: true },
   siteAddresses: { type: [String], default: [] },
   city: { type: String, default: '' },
   district: { type: String, default: '' },
