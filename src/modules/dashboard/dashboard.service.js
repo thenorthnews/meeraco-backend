@@ -587,19 +587,15 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
   });
   const bySalesperson = Array.from(spMap.values()).sort((a, b) => b.count - a.count);
 
-  // By Branch (Regional Volume, Conversion & Revenue)
-  const allBranches = await Branch.find({ isActive: { $ne: false } }).select('name code').lean();
+  // By Branch (Regional Volume & Conversion)
+  const allBranches = await Branch.find({ isActive: { $ne: false } }).select('name').lean();
   const brMap = new Map();
   allBranches.forEach(b => {
     brMap.set(b._id.toString(), {
       id: b._id.toString(),
-      _id: b._id.toString(),
       name: b.name,
-      label: b.name,
-      code: b.code || '',
       count: 0,
-      won: 0,
-      revenue: 0
+      won: 0
     });
   });
 
@@ -608,16 +604,22 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     const bid = b?._id?.toString() || (l.branchId ? l.branchId.toString() : 'unassigned');
     const bname = b?.name || 'Unassigned';
     if (!brMap.has(bid)) {
-      brMap.set(bid, { id: bid, _id: bid, name: bname, label: bname, code: b?.code || '', count: 0, won: 0, revenue: 0 });
+      brMap.set(bid, { id: bid, name: bname, count: 0, won: 0 });
     }
     const item = brMap.get(bid);
     item.count += 1;
     if (isWonStage(l.stage)) {
       item.won += 1;
-      item.revenue += (Number(l.estimatedValue || l.value) || 0);
     }
   });
-  const byBranch = Array.from(brMap.values()).sort((a, b) => b.count - a.count);
+  const byBranch = Array.from(brMap.values())
+    .map(b => ({
+      id: b.id,
+      name: b.name,
+      count: b.count,
+      won: b.won
+    }))
+    .sort((a, b) => b.count - a.count);
 
   // Monthly (Past 6 months)
   const monthly = [];
@@ -715,15 +717,7 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     bySource,
     bySalesperson,
     byBranch,
-    branches: byBranch.map(b => ({
-      _id: b.id,
-      id: b.id,
-      name: b.name || b.label,
-      code: b.code || '',
-      count: b.count,
-      won: b.won,
-      revenue: b.revenue
-    })),
+    branches: byBranch,
     monthly,
     attention: {
       overdueFollowUps,
