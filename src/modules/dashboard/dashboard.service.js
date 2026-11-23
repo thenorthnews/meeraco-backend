@@ -616,6 +616,7 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     .map(b => ({
       id: b.id,
       name: b.name,
+      label: b.name,
       count: b.count,
       won: b.won
     }))
