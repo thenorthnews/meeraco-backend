@@ -717,7 +717,6 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     bySource,
     bySalesperson,
     byBranch,
-    branches: byBranch,
     monthly,
     attention: {
       overdueFollowUps,
