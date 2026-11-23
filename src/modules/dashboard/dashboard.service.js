@@ -576,15 +576,48 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     const uid = u?._id?.toString() || (l.assignedToId ? l.assignedToId.toString() : 'unassigned');
     const uname = u?.name || 'Unassigned';
     if (!spMap.has(uid)) {
-      spMap.set(uid, { id: uid, label: uname, count: 0, won: 0 });
+      spMap.set(uid, { id: uid, label: uname, count: 0, won: 0, revenue: 0 });
     }
     const item = spMap.get(uid);
     item.count += 1;
     if (isWonStage(l.stage)) {
       item.won += 1;
+      item.revenue += (Number(l.estimatedValue || l.value) || 0);
     }
   });
   const bySalesperson = Array.from(spMap.values()).sort((a, b) => b.count - a.count);
+
+  // By Branch (Regional Volume, Conversion & Revenue)
+  const allBranches = await Branch.find({ isActive: { $ne: false } }).select('name code').lean();
+  const brMap = new Map();
+  allBranches.forEach(b => {
+    brMap.set(b._id.toString(), {
+      id: b._id.toString(),
+      _id: b._id.toString(),
+      name: b.name,
+      label: b.name,
+      code: b.code || '',
+      count: 0,
+      won: 0,
+      revenue: 0
+    });
+  });
+
+  allScopedLeads.forEach(l => {
+    const b = l.branchId;
+    const bid = b?._id?.toString() || (l.branchId ? l.branchId.toString() : 'unassigned');
+    const bname = b?.name || 'Unassigned';
+    if (!brMap.has(bid)) {
+      brMap.set(bid, { id: bid, _id: bid, name: bname, label: bname, code: b?.code || '', count: 0, won: 0, revenue: 0 });
+    }
+    const item = brMap.get(bid);
+    item.count += 1;
+    if (isWonStage(l.stage)) {
+      item.won += 1;
+      item.revenue += (Number(l.estimatedValue || l.value) || 0);
+    }
+  });
+  const byBranch = Array.from(brMap.values()).sort((a, b) => b.count - a.count);
 
   // Monthly (Past 6 months)
   const monthly = [];
@@ -681,6 +714,16 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     funnel,
     bySource,
     bySalesperson,
+    byBranch,
+    branches: byBranch.map(b => ({
+      _id: b.id,
+      id: b.id,
+      name: b.name || b.label,
+      code: b.code || '',
+      count: b.count,
+      won: b.won,
+      revenue: b.revenue
+    })),
     monthly,
     attention: {
       overdueFollowUps,
