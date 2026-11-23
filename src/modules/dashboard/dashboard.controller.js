@@ -26,7 +26,7 @@ export const getDashboardSummary = async (req, res) => {
       user: req.user
     });
 
-    return res.status(200).json(data);
+    return ok(res, 'Dashboard summary fetched successfully', data);
   } catch (error) {
     return serverError(res, 'Failed to fetch dashboard summary', error);
   }
