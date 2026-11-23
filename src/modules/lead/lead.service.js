@@ -389,49 +389,25 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
   const limitNum = Math.max(1, Number(limit) || 10);
   const skip = (pageNum - 1) * limitNum;
 
-  const query = {};
-
-  // Status / Stage filter
-  const targetFilter = status || stage;
-  if (targetFilter && targetFilter !== 'All') {
-    const sLower = targetFilter.toLowerCase();
-    if (sLower.includes('qualified') && (sLower.includes('not') || sLower.includes('non'))) {
-      query.$or = [
-        { stage: /^(Not Qualified|Non Qualified)$/i },
-        { lossReason: /(not qualified|non qualified)/i }
-      ];
-    } else if (sLower === 'lost' || sLower === 'deal lost') {
-      query.$or = [
-        { stage: /^(Lost|Deal Lost)$/i },
-        { status: 'Closed' }
-      ];
-    } else if (sLower === 'won' || sLower === 'deal won') {
-      query.$or = [
-        { stage: /^(Won|Deal Won)$/i },
-        { status: 'Converted' }
-      ];
-    } else {
-      query.stage = new RegExp(`^${targetFilter.trim()}$`, 'i');
-    }
-  }
+  const baseQuery = {};
 
   // Source filter
   if (source && source !== 'All sources' && source !== 'All') {
-    query.source = new RegExp(`^${source.trim()}$`, 'i');
+    baseQuery.source = new RegExp(`^${source.trim()}$`, 'i');
   }
 
   // Priority filter
   if (priority && priority !== 'All priorities' && priority !== 'All') {
-    query.priority = new RegExp(`^${priority.trim()}$`, 'i');
+    baseQuery.priority = new RegExp(`^${priority.trim()}$`, 'i');
   }
 
   // Branch filter
   if (branchId && branchId !== 'All branches') {
     if (mongoose.Types.ObjectId.isValid(branchId)) {
-      query.branchId = new mongoose.Types.ObjectId(branchId);
+      baseQuery.branchId = new mongoose.Types.ObjectId(branchId);
     } else {
       const bMatch = await Branch.findOne({ $or: [{ name: branchId }, { code: branchId }] });
-      if (bMatch) query.branchId = bMatch._id;
+      if (bMatch) baseQuery.branchId = bMatch._id;
     }
   }
 
@@ -441,7 +417,7 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
     start.setHours(0, 0, 0, 0);
     const end = new Date(date);
     end.setHours(23, 59, 59, 999);
-    query.createdAt = { $gte: start, $lte: end };
+    baseQuery.createdAt = { $gte: start, $lte: end };
   }
 
   const andClauses = [];
@@ -551,7 +527,92 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
   }
 
   if (andClauses.length > 0) {
-    query.$and = andClauses;
+    baseQuery.$and = andClauses;
+  }
+
+  // Calculate counts across all stages based on baseQuery (scoped to user permissions and active common filters)
+  const scopedLeadsForCounts = await Lead.find(baseQuery).select('stage status lossReason').lean();
+  let newCount = 0;
+  let contactedCount = 0;
+  let qualifiedCount = 0;
+  let negotiationCount = 0;
+  let wonCount = 0;
+  let lostCount = 0;
+  let notQualifiedCount = 0;
+
+  scopedLeadsForCounts.forEach(l => {
+    const s = (l.stage || '').trim().toLowerCase();
+    const st = (l.status || '').trim().toLowerCase();
+    const lr = (l.lossReason || '').trim().toLowerCase();
+
+    if (s.includes('not qualified') || s.includes('non qualified') || lr.includes('not qualified') || lr.includes('non qualified')) {
+      notQualifiedCount++;
+    } else if (s === 'won' || s === 'deal won' || st === 'converted') {
+      wonCount++;
+    } else if (s === 'lost' || s === 'deal lost' || st === 'closed') {
+      lostCount++;
+    } else if (s === 'new') {
+      newCount++;
+    } else if (s === 'contacted') {
+      contactedCount++;
+    } else if (s === 'qualified') {
+      qualifiedCount++;
+    } else if (s === 'negotiation') {
+      negotiationCount++;
+    } else {
+      newCount++;
+    }
+  });
+
+  const counts = {
+    All: scopedLeadsForCounts.length,
+    New: newCount,
+    Contacted: contactedCount,
+    Qualified: qualifiedCount,
+    Negotiation: negotiationCount,
+    Won: wonCount,
+    Lost: lostCount,
+    'Not Qualified': notQualifiedCount
+  };
+
+  // Build target query by applying stage / status filter to baseQuery
+  const query = { ...baseQuery };
+  const targetFilter = status || stage;
+  if (targetFilter && targetFilter !== 'All') {
+    const sLower = targetFilter.toLowerCase();
+    if (sLower.includes('qualified') && (sLower.includes('not') || sLower.includes('non'))) {
+      const notQualStageOr = [
+        { stage: /^(Not Qualified|Non Qualified)$/i },
+        { lossReason: /(not qualified|non qualified)/i }
+      ];
+      if (query.$and) {
+        query.$and = [...query.$and, { $or: notQualStageOr }];
+      } else {
+        query.$or = notQualStageOr;
+      }
+    } else if (sLower === 'lost' || sLower === 'deal lost') {
+      const lostStageOr = [
+        { stage: /^(Lost|Deal Lost)$/i },
+        { status: 'Closed' }
+      ];
+      if (query.$and) {
+        query.$and = [...query.$and, { $or: lostStageOr }];
+      } else {
+        query.$or = lostStageOr;
+      }
+    } else if (sLower === 'won' || sLower === 'deal won') {
+      const wonStageOr = [
+        { stage: /^(Won|Deal Won)$/i },
+        { status: 'Converted' }
+      ];
+      if (query.$and) {
+        query.$and = [...query.$and, { $or: wonStageOr }];
+      } else {
+        query.$or = wonStageOr;
+      }
+    } else {
+      query.stage = new RegExp(`^${targetFilter.trim()}$`, 'i');
+    }
   }
 
   const [total, rawLeads, superAdmins, allBranchesList, allProductsList] = await Promise.all([
@@ -640,7 +701,8 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
     total,
     totalPages: Math.ceil(total / limitNum) || 1,
     page: pageNum,
-    limit: limitNum
+    limit: limitNum,
+    counts
   };
 };
 

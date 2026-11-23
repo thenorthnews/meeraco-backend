@@ -36,6 +36,7 @@ export const getLeads = async (req, res) => {
       page: result.page,
       limit: result.limit,
       totalPages: result.totalPages,
+      counts: result.counts,
       message: 'Leads fetched successfully'
     });
   } catch (error) {
