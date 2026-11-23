@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Lead, Quotation, Branch, User, SuperAdmin, LeadActivity } from '../../models/index.js';
+import { Lead, Quotation, Branch, User, SuperAdmin, LeadActivity, FollowUp } from '../../models/index.js';
 
 /**
  * Compute Period Date Range
@@ -356,6 +356,327 @@ export const fetchDashboardData = async ({ period = 'year', branchId, user }) =>
     })),
     leads,
     quotes
+  };
+};
+
+/**
+ * Compute date boundaries for summary range
+ */
+export const getSummaryDateBoundaries = (range) => {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+  switch (range) {
+    case 'today':
+      return { start: startOfToday, end: endOfToday };
+    case 'yesterday': {
+      const startOfYesterday = new Date(startOfToday.getTime() - 24 * 60 * 60 * 1000);
+      const endOfYesterday = new Date(startOfToday.getTime() - 1);
+      return { start: startOfYesterday, end: endOfYesterday };
+    }
+    case 'thisWeek':
+    case 'week': {
+      const day = startOfToday.getDay();
+      const diff = startOfToday.getDate() - day + (day === 0 ? -6 : 1);
+      const startOfWeek = new Date(now.getFullYear(), now.getMonth(), diff, 0, 0, 0, 0);
+      return { start: startOfWeek, end: endOfToday };
+    }
+    case 'thisMonth':
+    case 'month': {
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+      return { start: startOfMonth, end: endOfToday };
+    }
+    case 'all':
+    default:
+      return null;
+  }
+};
+
+/**
+ * Fetch Dashboard Summary matching GET /dashboard/summary spec
+ */
+export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branchId, user }) => {
+  const roleCode = (user?.role?.code || user?.role?.name || user?.role || user?.roleName || '').toString().toLowerCase();
+  const isAdmin = roleCode.includes('admin') || roleCode.includes('owner');
+  const isManager = roleCode.includes('manager') || roleCode.includes('head');
+
+  // Enforce scope: scope=team is everyone's, for admins and managers only.
+  // If a sales executive requests team, fallback to me.
+  const effectiveScope = scope === 'team' && (isAdmin || isManager) ? 'team' : 'me';
+
+  let branchObjectId = null;
+  if (branchId && branchId !== 'All' && branchId !== 'all') {
+    if (mongoose.Types.ObjectId.isValid(branchId)) {
+      branchObjectId = new mongoose.Types.ObjectId(branchId);
+    } else {
+      const bMatch = await Branch.findOne({ $or: [{ name: branchId }, { code: branchId }] });
+      if (bMatch) branchObjectId = bMatch._id;
+    }
+  }
+
+  const baseLeadQuery = {};
+  const currentUserId = user?._id || user?.id;
+
+  if (effectiveScope === 'me' && currentUserId) {
+    baseLeadQuery.$or = [
+      { assignedToId: currentUserId },
+      { createdById: currentUserId }
+    ];
+  } else {
+    // team scope
+    if (branchObjectId) {
+      baseLeadQuery.branchId = branchObjectId;
+    } else if (isManager && !isAdmin && user?.branchId) {
+      baseLeadQuery.branchId = user.branchId;
+    }
+  }
+
+  // Fetch all leads for this scope
+  const allScopedLeads = await Lead.find(baseLeadQuery)
+    .populate('assignedToId', 'name email mobile')
+    .populate('branchId', 'name code')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const scopedLeadIdSet = new Set(allScopedLeads.map(l => l._id.toString()));
+
+  // Leads within selected date range
+  const dateRange = getSummaryDateBoundaries(range);
+  const leadsInRange = dateRange
+    ? allScopedLeads.filter(l => {
+        const ct = new Date(l.createdAt);
+        return ct >= dateRange.start && ct <= dateRange.end;
+      })
+    : allScopedLeads;
+
+  // Helpers to classify stages
+  const isWonStage = (s) => (s || '').toLowerCase().includes('won');
+  const isLostStage = (s) => (s || '').toLowerCase().includes('lost');
+  const isNotQualifiedStage = (s) => {
+    const st = (s || '').toLowerCase();
+    return st.includes('not qualif') || st.includes('non qualif') || st.includes('disqualif');
+  };
+  const isOpenStage = (s) => !isWonStage(s) && !isLostStage(s) && !isNotQualifiedStage(s) && (s || '').toLowerCase() !== 'closed';
+
+  // Open leads and pipeline count: active pipeline leads
+  const openLeadsList = allScopedLeads.filter(l => isOpenStage(l.stage));
+  const openLeads = openLeadsList.length;
+  const pipelineCount = openLeads;
+
+  // New leads created within the selected range (if 'all', count of all scoped leads)
+  const newLeads = leadsInRange.length;
+
+  // Won / Lost / Not qualified within the range (or all if range is 'all')
+  const wonLeads = leadsInRange.filter(l => isWonStage(l.stage));
+  const lostLeads = leadsInRange.filter(l => isLostStage(l.stage));
+  const notQualifiedLeads = leadsInRange.filter(l => isNotQualifiedStage(l.stage));
+
+  const won = wonLeads.length;
+  const lost = lostLeads.length;
+  const notQualified = notQualifiedLeads.length;
+  const wonValue = wonLeads.reduce((sum, l) => sum + (Number(l.estimatedValue || l.value) || 0), 0);
+
+  const decided = won + lost + notQualified;
+  const winRate = decided > 0 ? Math.round((won / decided) * 100) : (won + lost > 0 ? Math.round((won / (won + lost)) * 100) : 0);
+
+  // Uncontacted leads: stage is 'New'
+  const uncontactedLeadsList = allScopedLeads.filter(l => (l.stage || 'New').toLowerCase() === 'new');
+  const uncontacted = uncontactedLeadsList.length;
+
+  // Quotes queries
+  const quoteQuery = {};
+  if (effectiveScope === 'me' && currentUserId) {
+    quoteQuery.$or = [
+      { createdById: currentUserId },
+      { leadId: { $in: Array.from(scopedLeadIdSet).map(id => new mongoose.Types.ObjectId(id)) } }
+    ];
+  } else if (branchObjectId) {
+    quoteQuery.branchId = branchObjectId;
+  }
+
+  const rawQuotes = await Quotation.find(quoteQuery)
+    .populate('createdById', 'name email')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const quotesSent = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'sent').length;
+  const quotesAccepted = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'accepted').length;
+  const quotesReadyToSend = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'approved' || (q.approvalStatus || '').toLowerCase() === 'approved').length;
+  const quotesPendingApproval = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'pending approval' || (q.approvalStatus || '').toLowerCase() === 'pending').length;
+  const quotedValue = rawQuotes
+    .filter(q => ['sent', 'accepted', 'approved'].includes((q.status || '').toLowerCase()))
+    .reduce((sum, q) => sum + (Number(q.grandTotal || q.subtotal) || 0), 0);
+
+  // Follow-ups queries
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+
+  const followUpQuery = {};
+  if (effectiveScope === 'me' && currentUserId) {
+    followUpQuery.$or = [
+      { createdById: currentUserId },
+      { leadId: { $in: Array.from(scopedLeadIdSet).map(id => new mongoose.Types.ObjectId(id)) } }
+    ];
+  } else if (branchObjectId || (isManager && !isAdmin && user?.branchId)) {
+    followUpQuery.leadId = { $in: Array.from(scopedLeadIdSet).map(id => new mongoose.Types.ObjectId(id)) };
+  }
+
+  const rawFollowUps = await FollowUp.find(followUpQuery)
+    .populate('leadId', 'name company phone')
+    .populate('createdById', 'name')
+    .sort({ followUpAt: 1 })
+    .lean();
+
+  let followUpsToday = 0;
+  let followUpsOverdue = 0;
+  let followUpsDone = 0;
+
+  rawFollowUps.forEach(f => {
+    const isDone = f.status === 'Completed' || f.doneAt != null;
+    if (isDone) {
+      followUpsDone += 1;
+    } else {
+      const fDate = new Date(f.followUpAt);
+      if (fDate < startOfToday) {
+        followUpsOverdue += 1;
+      } else if (fDate <= endOfToday) {
+        followUpsToday += 1;
+      }
+    }
+  });
+
+  // Funnel
+  const funnelStages = ['New', 'Contacted', 'Qualified', 'Negotiation', 'Won'];
+  const funnel = funnelStages.map(stg => {
+    const count = allScopedLeads.filter(l => (l.stage || '').toLowerCase() === stg.toLowerCase()).length;
+    return { stage: stg, count };
+  });
+
+  // By Source
+  const sourceMap = new Map();
+  allScopedLeads.forEach(l => {
+    const src = l.source || 'Website';
+    if (!sourceMap.has(src)) {
+      sourceMap.set(src, { label: src, count: 0, won: 0 });
+    }
+    const item = sourceMap.get(src);
+    item.count += 1;
+    if (isWonStage(l.stage)) {
+      item.won += 1;
+    }
+  });
+  const bySource = Array.from(sourceMap.values()).sort((a, b) => b.count - a.count);
+
+  // By Salesperson
+  const spMap = new Map();
+  allScopedLeads.forEach(l => {
+    const u = l.assignedToId;
+    const uid = u?._id?.toString() || (l.assignedToId ? l.assignedToId.toString() : 'unassigned');
+    const uname = u?.name || 'Unassigned';
+    if (!spMap.has(uid)) {
+      spMap.set(uid, { id: uid, label: uname, count: 0, won: 0 });
+    }
+    const item = spMap.get(uid);
+    item.count += 1;
+    if (isWonStage(l.stage)) {
+      item.won += 1;
+    }
+  });
+  const bySalesperson = Array.from(spMap.values()).sort((a, b) => b.count - a.count);
+
+  // Monthly (Past 6 months)
+  const monthly = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const y = d.getFullYear();
+    const m = d.getMonth();
+    const monthKey = `${y}-${String(m + 1).padStart(2, '0')}`;
+
+    const mLeads = allScopedLeads.filter(l => {
+      const ld = new Date(l.createdAt);
+      return ld.getFullYear() === y && ld.getMonth() === m;
+    });
+
+    monthly.push({
+      month: monthKey,
+      leads: mLeads.length,
+      won: mLeads.filter(l => isWonStage(l.stage)).length
+    });
+  }
+
+  // Attention: overdueFollowUps, uncontactedLeads, pendingApprovals
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const formatDateSub = (d) => {
+    if (!d) return '';
+    const dt = new Date(d);
+    return `${dt.getDate()} ${months[dt.getMonth()]}`;
+  };
+
+  const overdueFollowUps = rawFollowUps
+    .filter(f => f.status !== 'Completed' && !f.doneAt && new Date(f.followUpAt) < startOfToday)
+    .slice(0, 10)
+    .map(f => {
+      const leadName = f.leadId?.name || f.title || 'Untitled';
+      const fType = f.type || 'Call';
+      return {
+        leadId: f.leadId?._id?.toString() || (f.leadId ? f.leadId.toString() : null),
+        title: leadName,
+        subtitle: `${fType} · due ${formatDateSub(f.followUpAt)}`
+      };
+    });
+
+  const uncontactedLeads = uncontactedLeadsList
+    .slice(0, 10)
+    .map(l => {
+      const diffMs = Math.max(0, now.getTime() - new Date(l.createdAt).getTime());
+      const days = Math.floor(diffMs / (24 * 60 * 60 * 1000));
+      return {
+        leadId: l._id.toString(),
+        title: l.name || 'Unnamed',
+        subtitle: `New · ${days} ${days === 1 ? 'day' : 'days'}`
+      };
+    });
+
+  const pendingApprovals = rawQuotes
+    .filter(q => (q.status || '').toLowerCase() === 'pending approval' || (q.approvalStatus || '').toLowerCase() === 'pending')
+    .slice(0, 10)
+    .map(q => ({
+      quoteId: q._id.toString(),
+      title: q.quoteNumber || 'Quotation',
+      subtitle: `by ${q.createdById?.name || 'Meera Rao'}`
+    }));
+
+  return {
+    openLeads,
+    pipelineCount,
+    newLeads,
+    won,
+    wonValue,
+    lost,
+    notQualified,
+    winRate,
+    quotesSent,
+    quotesAccepted,
+    quotedValue,
+    quotesReadyToSend,
+    quotesPendingApproval,
+    uncontacted,
+    followUps: {
+      today: followUpsToday,
+      overdue: followUpsOverdue,
+      done: followUpsDone
+    },
+    funnel,
+    bySource,
+    bySalesperson,
+    monthly,
+    attention: {
+      overdueFollowUps,
+      uncontactedLeads,
+      pendingApprovals
+    }
   };
 };
 

@@ -16,3 +16,25 @@ export const getDashboardMetrics = async (req, res) => {
   }
 };
 
+export const getDashboardSummary = async (req, res) => {
+  try {
+    const { range = 'all', scope = 'me', branchId } = req.query;
+    const data = await dashboardService.fetchDashboardSummary({
+      range,
+      scope,
+      branchId,
+      user: req.user
+    });
+
+    return res.status(200).json({
+      success: true,
+      statusCode: 200,
+      message: 'Dashboard summary fetched successfully',
+      ...data,
+      data
+    });
+  } catch (error) {
+    return serverError(res, 'Failed to fetch dashboard summary', error);
+  }
+};
+
