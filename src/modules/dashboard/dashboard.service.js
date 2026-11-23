@@ -648,6 +648,46 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
       subtitle: `by ${q.createdById?.name || 'Meera Rao'}`
     }));
 
+  // Fetch supporting branches and activities to unify into 1 single complete API
+  const [rawBranches, recentActivities] = await Promise.all([
+    Branch.find({ active: { $ne: false } }).select('name code active').lean(),
+    LeadActivity.find().sort({ createdAt: -1 }).limit(20).lean()
+  ]);
+
+  const formattedLeads = leadsInRange.map(l => ({
+    _id: l._id.toString(),
+    id: l._id.toString(),
+    leadNumber: l.leadNumber,
+    name: l.name,
+    company: l.company || '',
+    phone: l.phone || '',
+    email: l.email || '',
+    stage: l.stage || 'New',
+    priority: l.priority || 'Warm',
+    source: l.source || 'Website',
+    value: Number(l.estimatedValue || l.value) || 0,
+    estimatedValue: Number(l.estimatedValue || l.value) || 0,
+    branchId: l.branchId?._id?.toString() || (l.branchId ? l.branchId.toString() : ''),
+    branch: l.branchId?.name || '',
+    assignedTo: l.assignedToId?.name || 'Meera Rao',
+    assignedToId: l.assignedToId?._id?.toString() || null,
+    createdAt: l.createdAt,
+    updatedAt: l.updatedAt
+  }));
+
+  const formattedQuotes = rawQuotes.map(q => ({
+    _id: q._id.toString(),
+    id: q._id.toString(),
+    quoteNumber: q.quoteNumber,
+    number: q.quoteNumber,
+    leadId: q.leadId?.toString(),
+    status: q.status || 'Draft',
+    subtotal: q.subtotal || 0,
+    grandTotal: q.grandTotal || 0,
+    createdAt: q.createdAt,
+    updatedAt: q.updatedAt
+  }));
+
   return {
     openLeads,
     pipelineCount,
@@ -676,7 +716,23 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
       overdueFollowUps,
       uncontactedLeads,
       pendingApprovals
-    }
+    },
+    leads: formattedLeads,
+    quotes: formattedQuotes,
+    branches: rawBranches.map(b => ({
+      _id: b._id.toString(),
+      name: b.name,
+      code: b.code
+    })),
+    recentActivities: recentActivities.map(a => ({
+      _id: a._id.toString(),
+      leadId: a.leadId?.toString(),
+      type: a.type,
+      title: a.title,
+      description: a.description,
+      performedBy: a.performedBy,
+      createdAt: a.createdAt
+    }))
   };
 };
 
