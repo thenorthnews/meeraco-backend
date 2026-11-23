@@ -648,12 +648,6 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
       subtitle: `by ${q.createdById?.name || 'Meera Rao'}`
     }));
 
-  // Fetch supporting branches and activities to unify into 1 single complete API
-  const [rawBranches, recentActivities] = await Promise.all([
-    Branch.find({ active: { $ne: false } }).select('name code active').lean(),
-    LeadActivity.find().sort({ createdAt: -1 }).limit(20).lean()
-  ]);
-
   const formattedLeads = leadsInRange.map(l => ({
     _id: l._id.toString(),
     id: l._id.toString(),
@@ -718,21 +712,7 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
       pendingApprovals
     },
     leads: formattedLeads,
-    quotes: formattedQuotes,
-    branches: rawBranches.map(b => ({
-      _id: b._id.toString(),
-      name: b.name,
-      code: b.code
-    })),
-    recentActivities: recentActivities.map(a => ({
-      _id: a._id.toString(),
-      leadId: a.leadId?.toString(),
-      type: a.type,
-      title: a.title,
-      description: a.description,
-      performedBy: a.performedBy,
-      createdAt: a.createdAt
-    }))
+    quotes: formattedQuotes
   };
 };
 
