@@ -398,9 +398,33 @@ export const fetchCustomerById = async (id) => {
   return formatCustomer(customer);
 };
 
+export const generateCustomerNumber = async () => {
+  const allNumbered = await Customer.find({ customerNumber: /^CUST-\d+$/ })
+    .select('customerNumber')
+    .lean();
+
+  let maxNum = 0;
+  allNumbered.forEach(c => {
+    const match = c.customerNumber?.match(/^CUST-(\d+)$/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  });
+
+  let nextNum = maxNum + 1;
+  while (true) {
+    const candidate = `CUST-${String(nextNum).padStart(4, '0')}`;
+    const exists = await Customer.exists({ customerNumber: candidate });
+    if (!exists) {
+      return candidate;
+    }
+    nextNum++;
+  }
+};
+
 export const createNewCustomer = async (data, user) => {
-  const count = await Customer.countDocuments();
-  const customerNumber = `CUST-${String(count + 1).padStart(4, '0')}`;
+  const customerNumber = await generateCustomerNumber();
 
   const compName = (data.companyName || data.name || '').trim();
   const resolvedBranch = await resolveBranchObjectId(data.branchId);

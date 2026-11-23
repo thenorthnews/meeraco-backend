@@ -3,6 +3,7 @@ import { Lead, User, Branch, Customer, LeadActivity, SuperAdmin, Quotation, Prod
 import logger from '../../helpers/logger.js';
 import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/socket.js';
 import { createNotification, notifyManagersAndAdmins } from '../notification/notification.service.js';
+import { generateCustomerNumber } from '../customer/customer.service.js';
 
 const toValidObjectId = id => {
   if (!id) return null;
@@ -1215,8 +1216,7 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
       });
       if (!existingCustomer) {
         // Generate unique customerNumber
-        const count = await Customer.countDocuments();
-        const customerNumber = `CUST-${String(count + 1).padStart(4, '0')}`;
+        const customerNumber = await generateCustomerNumber();
 
         const newCust = await Customer.create({
           customerNumber,
