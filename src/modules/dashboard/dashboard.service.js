@@ -648,6 +648,16 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
       subtitle: `by ${q.createdById?.name || 'Meera Rao'}`
     }));
 
+  // Latest 5 quotes with only essential keys
+  const quotes = rawQuotes.slice(0, 5).map(q => ({
+    _id: q._id.toString(),
+    quoteNumber: q.quoteNumber,
+    leadId: q.leadId?.toString() || null,
+    status: q.status || 'Draft',
+    grandTotal: Number(q.grandTotal || q.subtotal) || 0,
+    createdAt: q.createdAt
+  }));
+
   return {
     openLeads,
     pipelineCount,
@@ -676,7 +686,8 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
       overdueFollowUps,
       uncontactedLeads,
       pendingApprovals
-    }
+    },
+    quotes
   };
 };
 
