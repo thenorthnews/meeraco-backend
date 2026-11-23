@@ -136,6 +136,7 @@ export const resolveBranchInfo = (l, allBranchesList = []) => {
 
 export const recordActivity = async ({
   leadId,
+  followUpId = null,
   type,
   title,
   description = '',
@@ -148,9 +149,11 @@ export const recordActivity = async ({
 }) => {
   try {
     const rawId = user?._id || user?.id;
+    const userObjId = toValidObjectId(rawId);
     const cleanNotes = (followNotes || description || '').trim();
     const act = await LeadActivity.create({
       leadId,
+      followUpId: toValidObjectId(followUpId),
       type,
       title,
       description: cleanNotes,
@@ -160,7 +163,7 @@ export const recordActivity = async ({
       outcome: (outcome || '').trim(),
       status: (status || '').trim(),
       performedBy: user?.name || 'System',
-      performedById: toValidObjectId(rawId)
+      performedById: userObjId
     });
     try {
       getIO()?.emit('lead:updated', { leadId: String(leadId) });
@@ -234,63 +237,71 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
     }
   }
 
-  // 2. Synchronize follow-up records into LeadActivity so all past & present follow-ups appear in History
+  // 2. Synchronize follow-up records into LeadActivity without creating duplicate entries
   try {
     const leadFollowUps = await FollowUp.find({ leadId: validLeadId }).populate('createdById', 'name').lean();
     if (leadFollowUps && leadFollowUps.length > 0) {
       const existingFollowActivities = await LeadActivity.find({
         leadId: validLeadId,
         type: { $in: ['FOLLOW_UP', 'FOLLOW_UP_ADDED', 'FOLLOW_UP_COMPLETED'] }
-      }).select('title createdAt').lean();
+      }).select('_id title followUpId followUpAt description performedBy createdAt').lean();
 
-      const existingKeys = new Set(
-        existingFollowActivities.map(a => `${a.title}_${new Date(a.createdAt).toISOString()}`)
+      // Clean up legacy duplicate "By System" activities if a user-performed activity already exists
+      const systemActs = existingFollowActivities.filter(a => a.performedBy === 'System');
+      const userActs = existingFollowActivities.filter(a => a.performedBy !== 'System');
+      const dupIdsToDelete = [];
+      systemActs.forEach(sa => {
+        const isDup = userActs.some(ua =>
+          ua.title === sa.title &&
+          (
+            (ua.followUpAt && sa.followUpAt && Math.abs(new Date(ua.followUpAt) - new Date(sa.followUpAt)) < 60000) ||
+            (ua.description && sa.description && ua.description.trim() === sa.description.trim())
+          )
+        );
+        if (isDup) {
+          dupIdsToDelete.push(sa._id);
+        }
+      });
+      if (dupIdsToDelete.length > 0) {
+        await LeadActivity.deleteMany({ _id: { $in: dupIdsToDelete } }).catch(() => {});
+      }
+
+      const existingFollowUpIds = new Set(
+        existingFollowActivities.map(a => a.followUpId ? String(a.followUpId) : null).filter(Boolean)
+      );
+      const existingFollowUpTimes = new Set(
+        existingFollowActivities.map(a => a.followUpAt ? new Date(a.followUpAt).getTime() : null).filter(Boolean)
       );
 
       const toInsert = [];
       leadFollowUps.forEach(f => {
+        const fId = f._id.toString();
+        const fTime = f.followUpAt ? new Date(f.followUpAt).getTime() : null;
+
+        // Skip if this follow-up already has an activity entry!
+        if (existingFollowUpIds.has(fId) || (fTime && existingFollowUpTimes.has(fTime))) {
+          return;
+        }
+
         const scheduledTitle = f.type || 'Call';
-        const schedTime = new Date(f.createdAt || Date.now()).toISOString();
-        const schedKey = `${scheduledTitle}_${schedTime}`;
         const rawNote = (f.followNotes || f.notes || '').trim();
+        const fCreatorId = f.createdById?._id ? f.createdById._id : (f.createdById || null);
+        const fCreatorName = f.createdById?.name || 'User';
 
-        if (!existingKeys.has(schedKey)) {
-          existingKeys.add(schedKey);
-          toInsert.push({
-            leadId: validLeadId,
-            type: 'FOLLOW_UP',
-            title: scheduledTitle,
-            description: rawNote,
-            followType: f.type || 'Call',
-            followUpAt: f.followUpAt ? new Date(f.followUpAt) : null,
-            followNotes: rawNote,
-            status: f.status || 'Pending',
-            performedBy: f.createdById?.name || 'System',
-            createdAt: f.createdAt || new Date()
-          });
-        }
-
-        if (f.doneAt || f.status === 'Completed') {
-          const completedTitle = f.type || 'Call';
-          const compTime = new Date(f.doneAt || f.updatedAt || Date.now()).toISOString();
-          const compKey = `${completedTitle}_${compTime}`;
-          if (!existingKeys.has(compKey)) {
-            existingKeys.add(compKey);
-            toInsert.push({
-              leadId: validLeadId,
-              type: 'FOLLOW_UP',
-              title: completedTitle,
-              description: rawNote,
-              followType: f.type || 'Call',
-              followUpAt: f.followUpAt ? new Date(f.followUpAt) : null,
-              followNotes: rawNote,
-              outcome: (f.outcome || '').trim(),
-              status: 'Completed',
-              performedBy: f.createdById?.name || 'System',
-              createdAt: f.doneAt || f.updatedAt || new Date()
-            });
-          }
-        }
+        toInsert.push({
+          leadId: validLeadId,
+          followUpId: f._id,
+          type: 'FOLLOW_UP',
+          title: scheduledTitle,
+          description: rawNote,
+          followType: f.type || 'Call',
+          followUpAt: f.followUpAt ? new Date(f.followUpAt) : null,
+          followNotes: rawNote,
+          status: f.status || 'Pending',
+          performedBy: fCreatorName,
+          performedById: fCreatorId,
+          createdAt: f.createdAt || new Date()
+        });
       });
 
       if (toInsert.length > 0) {
@@ -327,15 +338,25 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
     }
   }
 
-  const [total, rawItems] = await Promise.all([
+  const [total, rawItems, allUsers, superAdmin] = await Promise.all([
     LeadActivity.countDocuments(query),
     LeadActivity.find(query)
       .populate('performedById', 'name email mobile')
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limitNum)
-      .lean()
+      .lean(),
+    User.find({}).select('_id name email').lean(),
+    SuperAdmin.findOne({}).select('_id name').lean()
   ]);
+
+  const userMapByName = new Map();
+  allUsers.forEach(u => {
+    if (u.name) userMapByName.set(u.name.trim().toLowerCase(), u._id.toString());
+  });
+  if (superAdmin?.name) {
+    userMapByName.set(superAdmin.name.trim().toLowerCase(), superAdmin._id.toString());
+  }
 
   const items = rawItems.map(a => {
     let cleanNotes = (a.followNotes || '').trim();
@@ -356,6 +377,15 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
     const followType = a.followType || (a.title && a.title.includes(':') ? a.title.split(':')[1].trim() : (isFollowUp ? (a.title || 'Call') : null));
     const displayTitle = isFollowUp ? (followType || a.title || 'Call') : a.title;
 
+    const perfName = a.performedById?.name || a.performedBy || 'System';
+    let resolvedPerformedById = a.performedById?._id
+      ? a.performedById._id.toString()
+      : (a.performedById ? a.performedById.toString() : null);
+
+    if (!resolvedPerformedById && perfName && perfName !== 'System') {
+      resolvedPerformedById = userMapByName.get(perfName.trim().toLowerCase()) || null;
+    }
+
     return {
       _id: a._id.toString(),
       type: a.type,
@@ -363,9 +393,9 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
       description: cleanDesc,
       followUpAt: a.followUpAt ? new Date(a.followUpAt).toISOString() : null,
       status: a.status || 'Pending',
-      performedBy: a.performedById?.name || a.performedBy || 'System',
-      by: a.performedById?.name || a.performedBy || 'System',
-      performedById: a.performedById?._id ? a.performedById._id.toString() : (a.performedById || null),
+      performedBy: perfName,
+      by: perfName,
+      performedById: resolvedPerformedById,
       createdAt: a.createdAt
     };
   });
@@ -1092,6 +1122,34 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
   const userId = toValidObjectId(user?._id || user?.id);
   const oldStage = lead.stage;
 
+  // Bug Fix: If stage has NOT changed, do NOT record duplicate stage history or stage change activity!
+  const isStageSame = Boolean(
+    targetStage && oldStage &&
+    targetStage.trim().toLowerCase() === oldStage.trim().toLowerCase()
+  );
+
+  if (isStageSame) {
+    if (typeof notes === 'string' && notes.trim()) {
+      if (!Array.isArray(lead.notes)) lead.notes = [];
+      lead.notes.unshift({
+        text: notes.trim(),
+        by: userName,
+        userId,
+        at: new Date()
+      });
+      await recordActivity({
+        leadId: lead._id,
+        type: 'NOTE_ADDED',
+        title: 'Note Added',
+        description: notes.trim(),
+        user
+      });
+      await lead.save();
+    }
+    await lead.populate('productId', 'name kva code price basePrice engineMake alternatorMake');
+    return formatLeadResponse(lead);
+  }
+
   // Enforce Quotation Approval Workflow:
   // Negotiation stage requires Quotation to be Approved by Sales Manager or Admin
   const userRole = (user?.role || user?.roleName || '').toLowerCase();
@@ -1274,6 +1332,22 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
     description: `Status moved from ${oldStage} → ${targetStage}${lossReason ? ` (${lossReason})` : ''}`,
     user
   });
+
+  if (typeof notes === 'string' && notes.trim()) {
+    lead.notes.unshift({
+      text: notes.trim(),
+      by: userName,
+      userId,
+      at: new Date()
+    });
+    await recordActivity({
+      leadId: lead._id,
+      type: 'NOTE_ADDED',
+      title: 'Note Added',
+      description: notes.trim(),
+      user
+    });
+  }
 
   await lead.save();
 

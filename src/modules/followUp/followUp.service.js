@@ -247,6 +247,7 @@ export const createNewFollowUp = async (data, user = null) => {
     try {
       await recordActivity({
         leadId: followUp.leadId,
+        followUpId: followUp._id,
         type: 'FOLLOW_UP',
         title: followUp.type,
         description: noteText,
@@ -308,6 +309,7 @@ export const updateFollowUpContent = async (id, data, user = null) => {
 
       await recordActivity({
         leadId: followUp.leadId,
+        followUpId: followUp._id,
         type: 'FOLLOW_UP',
         title: followUp.type,
         description: noteVal,

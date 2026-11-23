@@ -7,6 +7,11 @@ const leadActivitySchema = new mongoose.Schema({
     required: true,
     index: true
   },
+  followUpId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'FollowUp',
+    default: null
+  },
   type: {
     type: String,
     default: 'FOLLOW_UP',
@@ -48,7 +53,12 @@ const leadActivitySchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
     default: null,
-    set: v => (v && /^[0-9a-fA-F]{24}$/.test(String(v?._id || v?.id || v))) ? v : null
+    set: v => {
+      if (!v) return null;
+      if (v instanceof mongoose.Types.ObjectId) return v;
+      const str = String(v?._id || (typeof v === 'string' ? v : (v.toString ? v.toString() : v)));
+      return /^[0-9a-fA-F]{24}$/.test(str) ? new mongoose.Types.ObjectId(str) : null;
+    }
   }
 }, {
   timestamps: true
