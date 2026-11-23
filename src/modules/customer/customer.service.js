@@ -406,12 +406,6 @@ export const createNewCustomer = async (data, user) => {
   const resolvedBranch = await resolveBranchObjectId(data.branchId);
   const resolvedOwner = await resolveUserObjectId(data.ownerId || user?.id);
 
-  // Normalize siteAddresses
-  let sites = Array.isArray(data.siteAddresses) ? data.siteAddresses : [];
-  if (data.siteText && typeof data.siteText === 'string') {
-    sites = data.siteText.split('\n').map(s => s.trim()).filter(Boolean);
-  }
-
   // Normalize contacts
   let contactsList = Array.isArray(data.contacts) ? data.contacts : [];
   if (!contactsList.length && (data.primaryContactName || data.primaryContactPhone)) {
@@ -423,6 +417,7 @@ export const createNewCustomer = async (data, user) => {
     });
   }
 
+  // Normalize siteAddresses & siteAddressSameAsBilling
   const siteSame = data.siteAddressSameAsBilling !== false;
   let sites = Array.isArray(data.siteAddresses) ? data.siteAddresses : [];
   if (data.siteText && typeof data.siteText === 'string') {
