@@ -65,7 +65,6 @@ export const formatRole = (r) => {
   return {
     _id: (r._id || r.id).toString(),
     name: r.name,
-    description: r.description || '',
     scope: r.scope || 'own',
     isSystem: Boolean(r.isSystem),
     permissionsList: Array.isArray(r.permissionsList) ? r.permissionsList : [],
@@ -190,15 +189,12 @@ export const createRole = async (data) => {
   }
 
   const permissionsList = Array.isArray(data.permissionsList) ? data.permissionsList : [];
-  const simplifiedPermissions = data.simplifiedPermissions || Object.fromEntries(permissionsList.map(p => [p, true]));
 
   const role = await Role.create({
     name: data.name.trim(),
-    description: data.description || '',
-    scope: data.scope || 'own',
+    scope: data.scope || (permissionsList.includes('view_all_leads') ? 'districts' : 'own'),
     isSystem: false,
-    permissionsList,
-    simplifiedPermissions
+    permissionsList
   });
 
   return await fetchRoleById(role._id);
@@ -231,17 +227,11 @@ export const updateRole = async (id, data) => {
   if (data.name && (!role.isSystem || role.name !== 'Admin')) {
     updateFields.name = data.name.trim();
   }
-  if (typeof data.description !== 'undefined') {
-    updateFields.description = data.description.trim();
-  }
   if (data.scope && (!role.isSystem || role.name !== 'Admin')) {
     updateFields.scope = data.scope;
   }
   if (data.permissionsList) {
     updateFields.permissionsList = data.permissionsList;
-  }
-  if (data.simplifiedPermissions) {
-    updateFields.simplifiedPermissions = data.simplifiedPermissions;
   }
 
   await Role.findByIdAndUpdate(role._id, { $set: updateFields }, { new: true });
