@@ -116,9 +116,20 @@ const superAdminSchema = new mongoose.Schema({
     type: String,
     default: 'U29308DL2015PTC123456'
   },
+  deviceToken: {
+    type: String,
+    default: null,
+    trim: true
+  },
+  deviceType: {
+    type: String,
+    default: 'web',
+    trim: true
+  },
   fcmToken: {
     type: String,
-    default: null
+    default: null,
+    trim: true
   },
   timezone: {
     type: String,

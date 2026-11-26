@@ -5,8 +5,11 @@ import { getIO } from '../../socket/socket.js';
 /**
  * Register or update device token for user
  */
-export const registerDeviceToken = async (userId, { token, platform = 'web' } = {}) => {
-  if (!token) return { success: false, message: 'Device token is required' };
+export const registerDeviceToken = async (userId, { token, deviceToken, platform, deviceType = 'web' } = {}) => {
+  const finalToken = (deviceToken || token || '').trim();
+  const finalType = (deviceType || platform || 'web').trim();
+
+  if (!finalToken) return { success: false, message: 'Device token is required' };
   if (!userId) return { success: false, message: 'User ID is required' };
 
   let account = null;
@@ -21,16 +24,19 @@ export const registerDeviceToken = async (userId, { token, platform = 'web' } = 
 
   if (!account) {
     // In dev or mock demo sessions (e.g. U0), acknowledge gracefully without error
-    return { success: true, count: 1, token };
+    return { success: true, deviceToken: finalToken, deviceType: finalType };
   }
 
-  account.fcmToken = token;
+  account.deviceToken = finalToken;
+  account.deviceType = finalType;
+  account.fcmToken = finalToken;
+
   if (account.deviceTokens !== undefined) {
     account.set('deviceTokens', undefined, { strict: false });
   }
   await account.save();
 
-  return { success: true, token };
+  return { success: true, deviceToken: finalToken, deviceType: finalType };
 };
 
 /**
