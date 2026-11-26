@@ -833,8 +833,14 @@ export const createNewLead = async (data, user) => {
     if (!leadBranchId && (data.district || data.state)) {
       const dBranch = await Branch.findOne({
         $or: [
-          ...(data.district ? [{ districts: data.district }] : []),
-          ...(data.state ? [{ states: data.state }] : [])
+          ...(data.district ? [
+            { districts: data.district },
+            { city: new RegExp(`^${data.district.trim()}$`, 'i') }
+          ] : []),
+          ...(data.state ? [
+            { states: data.state },
+            { state: new RegExp(`^${data.state.trim()}$`, 'i') }
+          ] : [])
         ]
       }).select('_id').lean();
       if (dBranch?._id) leadBranchId = dBranch._id;
@@ -1579,8 +1585,14 @@ export const submitPublicEnquiry = async (data) => {
   if (district || state) {
     const dBranch = await Branch.findOne({
       $or: [
-        ...(district ? [{ districts: district }] : []),
-        ...(state ? [{ states: state }] : [])
+        ...(district ? [
+          { districts: district },
+          { city: new RegExp(`^${district.trim()}$`, 'i') }
+        ] : []),
+        ...(state ? [
+          { states: state },
+          { state: new RegExp(`^${state.trim()}$`, 'i') }
+        ] : [])
       ]
     }).select('_id managerId').lean();
     if (dBranch?._id) leadBranchId = dBranch._id;
