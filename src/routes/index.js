@@ -12,7 +12,7 @@ import dashboardRoutes from '../modules/dashboard/dashboard.routes.js';
 import notificationRoutes from '../modules/notification/notification.routes.js';
 import followUpRoutes from '../modules/followUp/followUp.routes.js';
 import { createFollowUp } from '../modules/followUp/followUp.controller.js';
-import { createLead } from '../modules/lead/lead.controller.js';
+import { createLead, submitEnquiry } from '../modules/lead/lead.controller.js';
 import { authenticate } from '../middleware/auth.js';
 
 const router = Router();
@@ -25,6 +25,10 @@ router.get('/health', (req, res) => {
     architecture: 'Modular Feature Architecture'
   });
 });
+
+// Public Website / Genset Enquiry (No Auth Required)
+router.post('/enquiry', submitEnquiry);
+router.post('/leads/enquiry', submitEnquiry);
 
 router.use('/dashboard', authenticate, dashboardRoutes);
 router.use('/auth', authRoutes);

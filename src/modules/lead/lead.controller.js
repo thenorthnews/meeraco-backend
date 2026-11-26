@@ -1,6 +1,6 @@
 import { ok, created, badRequest, notFound, forbidden, serverError, paginated } from '../../helpers/response.helper.js';
 import * as leadService from './lead.service.js';
-import { createLeadSchema, updateLeadSchema, updateLeadStageSchema, reassignLeadSchema } from './lead.validation.js';
+import { createLeadSchema, updateLeadSchema, updateLeadStageSchema, reassignLeadSchema, publicEnquirySchema } from './lead.validation.js';
 import { idParamSchema } from '../../validations/common.validation.js';
 
 /**
@@ -172,5 +172,19 @@ export const deleteLead = async (req, res) => {
     return ok(res, 'Lead deleted successfully', result);
   } catch (error) {
     return handleLeadError(res, error, 'Failed to delete lead');
+  }
+};
+
+export const submitEnquiry = async (req, res) => {
+  try {
+    const { error, value } = publicEnquirySchema.validate(req.body, { abortEarly: false, stripUnknown: true });
+    if (error) {
+      return badRequest(res, error.details.map(d => d.message).join(', '));
+    }
+
+    const result = await leadService.submitPublicEnquiry(value);
+    return created(res, 'Thank you! Your enquiry has been submitted successfully.', result);
+  } catch (error) {
+    return handleLeadError(res, error, 'Failed to submit enquiry');
   }
 };

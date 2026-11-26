@@ -162,3 +162,24 @@ export const reassignLeadSchema = Joi.object({
   assignedTo: Joi.string().allow('', null),
   reason: Joi.string().allow('', null)
 });
+
+export const publicEnquirySchema = Joi.object({
+  name: Joi.string().trim().min(2).max(100).required().messages({
+    'string.empty': 'Your name is required',
+    'string.min': 'Name must be at least 2 characters',
+    'any.required': 'Your name is required'
+  }),
+  phone: Joi.string().trim().pattern(phoneRegex).required().messages({
+    'string.empty': 'Mobile number is required',
+    'string.pattern.base': 'Please enter a valid 10-digit mobile number',
+    'any.required': 'Mobile number is required'
+  }),
+  company: Joi.string().trim().allow('', null).optional(),
+  email: Joi.string().trim().email({ tlds: { allow: false } }).allow('', null).optional(),
+  state: Joi.string().trim().allow('', null).optional(),
+  district: Joi.string().trim().allow('', null).optional(),
+  city: Joi.string().trim().allow('', null).optional(),
+  kva: Joi.alternatives().try(Joi.number(), Joi.string()).allow('', null).optional(),
+  siteLocation: Joi.string().trim().allow('', null).optional(),
+  notes: Joi.string().trim().allow('', null).optional()
+}).unknown(true);

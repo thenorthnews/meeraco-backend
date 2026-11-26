@@ -1526,3 +1526,126 @@ export const deleteLead = async (id, user) => {
 
   return { id: lead._id.toString(), message: 'Lead deleted successfully' };
 };
+
+/**
+ * Handle Public Website Genset Enquiry
+ * Auto-resolves Branch, Auto-assigns Sales Executive/Manager, checks duplicates,
+ * records activity, and sends real-time notifications.
+ */
+export const submitPublicEnquiry = async (data) => {
+  const cleanPhone = String(data.phone || '').replace(/\D/g, '').slice(-10);
+  const contactName = (data.name || '').trim();
+  const company = (data.company || '').trim();
+  const email = (data.email || '').trim().toLowerCase();
+  const state = (data.state || '').trim();
+  const district = (data.district || '').trim();
+  const kva = data.kva ? Number(data.kva) : null;
+  const siteLocation = (data.siteLocation || '').trim();
+
+  // 1. Check if an active lead with this phone already exists
+  const existingLead = await Lead.findOne({ phone: cleanPhone, active: true });
+  if (existingLead) {
+    const note = `Repeat website enquiry received: Looking for ${kva ? `${kva} kVA Genset` : 'Genset'}${siteLocation ? ` at ${siteLocation}` : ''}`;
+    await recordActivity({
+      leadId: existingLead._id,
+      type: 'NOTE_ADDED',
+      title: 'Repeat Website Enquiry',
+      description: note,
+      user: { name: 'Website Visitor' }
+    });
+
+    if (existingLead.assignedToId) {
+      await sendNotification({
+        userId: existingLead.assignedToId,
+        title: '🔔 Repeat Enquiry from Existing Lead',
+        message: `Lead "${existingLead.name}" (${cleanPhone}) submitted a new website enquiry for ${kva ? `${kva} kVA Genset` : 'Genset'}.`,
+        type: 'general',
+        entityId: existingLead._id.toString(),
+        entityType: 'lead',
+        link: `/leads/${existingLead._id}`
+      });
+    }
+
+    return {
+      isExisting: true,
+      leadId: existingLead._id.toString(),
+      leadNumber: existingLead.leadNumber,
+      message: 'Thank you! Your enquiry has been received.'
+    };
+  }
+
+  // 2. Resolve Branch by District or State
+  let leadBranchId = null;
+  if (district || state) {
+    const dBranch = await Branch.findOne({
+      $or: [
+        ...(district ? [{ districts: district }] : []),
+        ...(state ? [{ states: state }] : [])
+      ]
+    }).select('_id managerId').lean();
+    if (dBranch?._id) leadBranchId = dBranch._id;
+  }
+  if (!leadBranchId) {
+    const firstBranch = await Branch.findOne().select('_id managerId').lean();
+    if (firstBranch?._id) leadBranchId = firstBranch._id;
+  }
+
+  // 3. Resolve Assigned Sales Executive
+  let assignedToId = null;
+  if (leadBranchId) {
+    const branchUsers = await User.find({ branchId: leadBranchId, active: true }).populate('roleId').lean();
+    const executives = branchUsers.filter(u => {
+      const rName = (u.roleId?.name || '').toLowerCase();
+      return rName.includes('executive');
+    });
+
+    if (executives.length > 0) {
+      assignedToId = executives[0]._id;
+    } else {
+      const managers = branchUsers.filter(u => (u.roleId?.name || '').toLowerCase().includes('manager'));
+      if (managers.length > 0) {
+        assignedToId = managers[0]._id;
+      }
+    }
+  }
+
+  if (!assignedToId) {
+    const adminUser = await SuperAdmin.findOne().select('_id') || await User.findOne().select('_id');
+    if (adminUser) assignedToId = adminUser._id;
+  }
+
+  // 4. Resolve Product by kVA
+  let cleanProductId = null;
+  if (kva) {
+    const prodMatch = await Product.findOne({ kva }).select('_id').lean();
+    if (prodMatch) cleanProductId = prodMatch._id;
+  }
+
+  // 5. Create Lead via standard creation flow
+  const lead = await createNewLead({
+    name: contactName,
+    company: company || `${contactName}'s Project`,
+    phone: cleanPhone,
+    email: email || '',
+    state: state || '',
+    district: district || '',
+    city: district || state || '',
+    siteLocation: siteLocation || '',
+    kva,
+    productId: cleanProductId,
+    source: 'Website',
+    priority: 'Warm',
+    stage: 'New',
+    branchId: leadBranchId,
+    assignedToId,
+    assignedBy: 'Website Enquiry Form',
+    notes: `Website Enquiry: Looking for ${kva ? `${kva} kVA Genset` : 'Genset'}${siteLocation ? ` at ${siteLocation}` : ''}.`
+  }, { name: 'Website Enquiry' });
+
+  return {
+    isExisting: false,
+    leadId: (lead._id || lead.id).toString(),
+    leadNumber: lead.leadNumber,
+    message: 'Thank you! Your enquiry has been received.'
+  };
+};
