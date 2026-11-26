@@ -2,7 +2,6 @@ import { ok, created, badRequest, notFound, serverError, paginated } from '../..
 import * as quotationService from './quotation.service.js';
 import { createQuotationSchema, updateQuotationStatusSchema } from './quotation.validation.js';
 import { paginationQuerySchema, idParamSchema } from '../../validations/common.validation.js';
-import { createNotification, notifyManagersAndAdmins } from '../notification/notification.service.js';
 
 export const getQuotations = async (req, res) => {
   try {

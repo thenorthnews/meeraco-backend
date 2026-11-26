@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { Quotation, Lead, LeadActivity, Customer, User } from '../../models/index.js';
 import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/socket.js';
 import { recordActivity } from '../lead/lead.service.js';
-import { createNotification, notifyManagersAndAdmins } from '../notification/notification.service.js';
+import { sendNotification, createNotification, notifyManagersAndAdmins } from '../notification/notification.service.js';
 
 export const generateQuoteNumber = async () => {
   const count = await Quotation.countDocuments();
@@ -288,7 +288,8 @@ export const updateQuotationContent = async (id, data, user = null) => {
   if (quote.status === 'Pending Approval' || quote.approvalStatus === 'Pending') {
     try {
       const linkedLead = quote.leadId ? await Lead.findById(quote.leadId).select('name company branchId') : null;
-      await notifyManagersAndAdmins({
+      await sendNotification({
+        roles: ['admin', 'manager'],
         branchId: quote.branchId || linkedLead?.branchId,
         title: '📋 Quotation Awaiting Approval',
         message: `Quotation ${quote.quoteNumber} for "${linkedLead?.name || linkedLead?.company || 'Client'}" requires manager approval (submitted by ${user?.name || 'Sales Rep'}).`,
@@ -580,11 +581,11 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
         try {
           const targetExecutive = quote.createdById || lead.assignedToId;
           if (targetExecutive) {
-            await createNotification({
+            await sendNotification({
               userId: targetExecutive,
               title: '📤 Quotation Sent to Client',
               message: `Quotation ${quote.quoteNumber} for "${lead.name || lead.company}" has been SENT to client by ${userName}. Deal is now in Negotiation!`,
-              type: 'quotation_sent',
+              type: 'quote_sent',
               entityId: quote._id.toString(),
               entityType: 'quotation',
               link: `/leads/${lead._id}`
@@ -616,11 +617,11 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
         try {
           const targetExecutive = quote.createdById || lead.assignedToId;
           if (targetExecutive) {
-            await createNotification({
+            await sendNotification({
               userId: targetExecutive,
               title: '✅ Quotation Approved',
               message: `Quotation ${quote.quoteNumber} for "${lead.name || lead.company}" has been APPROVED by ${userName}! You can now send it to the client.`,
-              type: 'quotation_approved',
+              type: 'quote_approved',
               entityId: quote._id.toString(),
               entityType: 'quotation',
               link: `/leads/${lead._id}`
@@ -650,11 +651,11 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
         try {
           const targetExecutive = quote.createdById || lead.assignedToId;
           if (targetExecutive) {
-            await createNotification({
+            await sendNotification({
               userId: targetExecutive,
               title: '❌ Quotation Rejected',
               message: `Quotation ${quote.quoteNumber} for "${lead.name || lead.company}" was REJECTED by ${userName}: ${reason || 'Changes requested'}.`,
-              type: 'quotation_rejected',
+              type: 'quote_rejected',
               entityId: quote._id.toString(),
               entityType: 'quotation',
               link: `/leads/${lead._id}`
@@ -678,11 +679,12 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
 
         // Notify Sales Manager (if executive) or Admin (if manager)
         try {
-          await notifyManagersAndAdmins({
+          await sendNotification({
+            roles: isManagerSubmitting ? ['admin'] : ['admin', 'manager'],
             branchId: isManagerSubmitting ? null : lead.branchId,
             title: `📋 Quotation Awaiting ${approvalTarget} Approval`,
             message: `Quotation ${quote.quoteNumber} for "${lead.name || lead.company}" submitted for approval by ${userName} (requires ${approvalTarget} sign-off).`,
-            type: 'quotation_awaiting_approval',
+            type: 'quote_approval_needed',
             entityId: quote._id.toString(),
             entityType: 'quotation',
             link: `/leads/${lead._id}`
@@ -787,7 +789,8 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
 
         // Notify Sales Manager and Admins that quotation accepted / deal won
         try {
-          await notifyManagersAndAdmins({
+          await sendNotification({
+            roles: ['admin', 'manager'],
             branchId: lead.branchId,
             title: '🎉 Deal Closed - WON!',
             message: `Quotation ${quote.quoteNumber} for "${lead.name || lead.company}" accepted by client! Deal WON by ${userName}.`,

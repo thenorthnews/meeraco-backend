@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { Lead, User, Branch, Customer, LeadActivity, SuperAdmin, Quotation, Product, FollowUp } from '../../models/index.js';
 import logger from '../../helpers/logger.js';
 import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/socket.js';
-import { createNotification, notifyManagersAndAdmins } from '../notification/notification.service.js';
+import { sendNotification, createNotification, notifyManagersAndAdmins } from '../notification/notification.service.js';
 import { generateCustomerNumber } from '../customer/customer.service.js';
 
 const toValidObjectId = id => {
@@ -896,7 +896,7 @@ export const createNewLead = async (data, user) => {
   // Notify assigned sales executive and managers
   try {
     if (assignedToId) {
-      await createNotification({
+      await sendNotification({
         userId: assignedToId,
         title: '🎯 New Lead Assigned',
         message: `Lead "${contactName}" (${lead.company || lead.source || 'Direct'}) has been assigned to you by ${assignedByName}.`,
@@ -907,8 +907,10 @@ export const createNewLead = async (data, user) => {
       });
     }
 
-    await notifyManagersAndAdmins({
+    await sendNotification({
+      roles: ['admin', 'manager'],
       branchId: lead.branchId,
+      excludeUserId: user?._id || user?.id,
       title: '🆕 New Lead Created',
       message: `Lead "${contactName}" (${lead.company || lead.source || 'Direct'}) created by ${assignedByName} and assigned to ${assignedToName}.`,
       type: 'general',
@@ -1354,7 +1356,8 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
   // Notify team/managers of stage progress
   try {
     if (targetStage === 'Won') {
-      await notifyManagersAndAdmins({
+      await sendNotification({
+        roles: ['admin', 'manager'],
         branchId: lead.branchId,
         title: '🎉 Deal Closed - WON!',
         message: `Deal for "${lead.name || lead.company}" has been closed as WON by ${userName}!`,
@@ -1363,8 +1366,20 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
         entityType: 'lead',
         link: `/leads/${lead._id}`
       });
-    } else if (stage === 'Qualified') {
-      await notifyManagersAndAdmins({
+    } else if (targetStage === 'Lost') {
+      await sendNotification({
+        roles: ['admin', 'manager'],
+        branchId: lead.branchId,
+        title: '⚠️ Deal Marked as Lost',
+        message: `Lead "${lead.name || lead.company}" was marked as LOST by ${userName}${lossReason ? `: ${lossReason}` : ''}.`,
+        type: 'deal_lost',
+        entityId: lead._id.toString(),
+        entityType: 'lead',
+        link: `/leads/${lead._id}`
+      });
+    } else if (targetStage === 'Qualified' || stage === 'Qualified') {
+      await sendNotification({
+        roles: ['admin', 'manager'],
         branchId: lead.branchId,
         title: '🎯 Lead Qualified',
         message: `Lead "${lead.name || lead.company}" marked as QUALIFIED by ${userName}. Ready for quotation.`,
@@ -1420,6 +1435,7 @@ export const reassign = async (id, { assignedToId, assignedTo, reason }, user) =
 
   const userName = user?.name || 'User';
   const userId = toValidObjectId(user?._id || user?.id);
+  const oldAssignedToId = lead.assignedToId ? lead.assignedToId.toString() : null;
 
   lead.assignedToId = targetId;
   lead.assignedById = userId;
@@ -1435,9 +1451,9 @@ export const reassign = async (id, { assignedToId, assignedTo, reason }, user) =
 
   await lead.save();
 
-  // Notify newly assigned user
+  // Notify newly assigned user and previous assignee
   try {
-    await createNotification({
+    await sendNotification({
       userId: targetId,
       title: '🔄 Lead Reassigned to You',
       message: `Lead "${lead.name}" (${lead.company || ''}) has been reassigned to you by ${userName}${reason ? `. Reason: ${reason}` : ''}.`,
@@ -1446,6 +1462,18 @@ export const reassign = async (id, { assignedToId, assignedTo, reason }, user) =
       entityType: 'lead',
       link: `/leads/${lead._id}`
     });
+
+    if (oldAssignedToId && oldAssignedToId !== targetId.toString() && oldAssignedToId !== (userId ? userId.toString() : '')) {
+      await sendNotification({
+        userId: oldAssignedToId,
+        title: 'ℹ️ Lead Reassigned',
+        message: `Lead "${lead.name}" (${lead.company || ''}) previously assigned to you has been reassigned to ${targetUser?.name || 'another team member'} by ${userName}.`,
+        type: 'lead_reassigned',
+        entityId: lead._id.toString(),
+        entityType: 'lead',
+        link: `/leads/${lead._id}`
+      });
+    }
   } catch (err) {
     logger.warn('Failed to send reassignment notification:', err.message);
   }

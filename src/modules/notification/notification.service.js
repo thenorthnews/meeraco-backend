@@ -41,48 +41,132 @@ export const registerDeviceToken = async (userId, { token, platform = 'web' } = 
 };
 
 /**
- * Create Notification & Emit Real-Time Socket
+ * Single Unified Notification Dispatcher for the entire application.
+ *
+ * Supports:
+ * - Single recipient: userId
+ * - Array of recipients: recipients: [id1, id2, ...]
+ * - Role-targeted recipients: roles: ['admin', 'manager', 'executive', 'all']
+ * - Branch filtering for role targets: branchId
+ * - Exclusion of initiator: excludeUserId
+ *
+ * Creates DB notification records, tracks unread counts, and emits real-time Socket.IO events.
  */
-export const createNotification = async ({
-  userId,
+export const sendNotification = async ({
+  userId = null,
+  recipients = [],
+  roles = [],
+  branchId = null,
+  excludeUserId = null,
   title,
   message,
   type = 'general',
   entityId = null,
   entityType = 'general',
   link = ''
-}) => {
-  if (!userId || !title || !message) return null;
+} = {}) => {
+  if (!title || !message) return [];
 
-  const notif = await Notification.create({
-    userId,
-    title,
-    message,
-    type,
-    entityId,
-    entityType,
-    link,
-    read: false
-  });
+  const targetIds = new Set();
 
-  const unreadCount = await Notification.countDocuments({ userId, read: false });
-
-  // Real-time Socket.IO emission to user room
-  const io = getIO();
-  if (io) {
-    const payload = {
-      notification: notif,
-      unreadCount
-    };
-    io.to(`user:${userId.toString()}`).emit('notification:new', payload);
-    io.emit('notification:broadcast', { userId: userId.toString(), unreadCount });
+  // 1. Direct single userId
+  if (userId) {
+    targetIds.add(userId.toString());
   }
 
-  return { notif, unreadCount };
+  // 2. Direct recipients list
+  if (Array.isArray(recipients)) {
+    recipients.forEach(r => {
+      if (r) targetIds.add(r.toString());
+    });
+  }
+
+  // 3. Role-based resolution
+  if (Array.isArray(roles) && roles.length > 0) {
+    try {
+      const activeUsers = await User.find({ active: true }).populate('roleId').lean();
+      const normalizedRoles = roles.map(r => String(r).toLowerCase());
+
+      for (const u of activeUsers) {
+        const rName = (u.roleId?.name || '').toLowerCase();
+        const isOwnerOrAdmin = rName.includes('admin') || rName.includes('owner') || u.email === 'owner@meeraco.demo';
+        const isBranchManager = rName.includes('manager') && (!branchId || String(u.branchId) === String(branchId));
+        const isSalesExecutive = rName.includes('executive') && (!branchId || String(u.branchId) === String(branchId));
+
+        if (normalizedRoles.includes('all')) {
+          targetIds.add(u._id.toString());
+        } else {
+          if (normalizedRoles.includes('admin') && isOwnerOrAdmin) {
+            targetIds.add(u._id.toString());
+          }
+          if (normalizedRoles.includes('manager') && (isBranchManager || isOwnerOrAdmin)) {
+            targetIds.add(u._id.toString());
+          }
+          if (normalizedRoles.includes('executive') && isSalesExecutive) {
+            targetIds.add(u._id.toString());
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Role-based notification resolution error:', err.message);
+    }
+  }
+
+  // Exclude requester if requested
+  if (excludeUserId) {
+    targetIds.delete(excludeUserId.toString());
+  }
+
+  if (targetIds.size === 0) return [];
+
+  const io = getIO();
+  const results = [];
+
+  // Create notifications & emit socket events in parallel
+  const sendPromises = Array.from(targetIds).map(async (targetUid) => {
+    try {
+      const notif = await Notification.create({
+        userId: targetUid,
+        title,
+        message,
+        type,
+        entityId: entityId ? entityId.toString() : null,
+        entityType,
+        link,
+        read: false
+      });
+
+      const unreadCount = await Notification.countDocuments({ userId: targetUid, read: false });
+
+      if (io) {
+        io.to(`user:${targetUid}`).emit('notification:new', {
+          notification: notif,
+          unreadCount
+        });
+        io.emit('notification:broadcast', { userId: targetUid, unreadCount });
+      }
+
+      return { notif, unreadCount };
+    } catch (err) {
+      console.warn(`Failed to deliver notification to user ${targetUid}:`, err.message);
+      return null;
+    }
+  });
+
+  const settled = await Promise.all(sendPromises);
+  return settled.filter(Boolean);
 };
 
 /**
- * Notify all Branch Managers & Admins (e.g. when quote awaits approval)
+ * Backward compatibility alias for single/direct notification
+ */
+export const createNotification = async (payload) => {
+  const res = await sendNotification(payload);
+  return res[0] || null;
+};
+
+/**
+ * Backward compatibility alias for notifying managers and admins
  */
 export const notifyManagersAndAdmins = async ({
   branchId = null,
@@ -92,30 +176,17 @@ export const notifyManagersAndAdmins = async ({
   entityId = null,
   entityType = 'quotation',
   link = ''
-}) => {
-  const users = await User.find({ active: true }).populate('roleId').lean();
-  const recipients = users.filter(u => {
-    const rName = (u.roleId?.name || '').toLowerCase();
-    const isOwnerOrAdmin = rName.includes('admin') || rName.includes('owner') || u.email === 'owner@meeraco.demo';
-    const isBranchManager = rName.includes('manager') && (!branchId || String(u.branchId) === String(branchId));
-    return isOwnerOrAdmin || isBranchManager;
+} = {}) => {
+  return sendNotification({
+    roles: ['admin', 'manager'],
+    branchId,
+    title,
+    message,
+    type,
+    entityId,
+    entityType,
+    link
   });
-
-  const results = [];
-  for (const recipient of recipients) {
-    const res = await createNotification({
-      userId: recipient._id,
-      title,
-      message,
-      type,
-      entityId,
-      entityType,
-      link
-    });
-    results.push(res);
-  }
-
-  return results;
 };
 
 /**

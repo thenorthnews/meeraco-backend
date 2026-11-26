@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { FollowUp, Lead, User } from '../../models/index.js';
 import { recordActivity } from '../lead/lead.service.js';
+import { sendNotification } from '../notification/notification.service.js';
 
 export const fetchFollowUps = async ({
   leadId,
@@ -259,6 +260,26 @@ export const createNewFollowUp = async (data, user = null) => {
       });
     } catch (err) {
       console.warn('Lead activity log on follow-up note:', err.message);
+    }
+
+    // Notify assigned sales executive of scheduled follow-up
+    try {
+      const linkedLead = await Lead.findById(followUp.leadId).select('name company assignedToId').lean();
+      if (linkedLead?.assignedToId) {
+        const creatorName = user?.name || 'Manager';
+        const formattedDate = targetDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        await sendNotification({
+          userId: linkedLead.assignedToId,
+          title: `⏰ Follow-Up Scheduled (${type})`,
+          message: `${type} scheduled for "${linkedLead.name || linkedLead.company || 'Lead'}" on ${formattedDate} by ${creatorName}.${noteText ? ` Note: ${noteText}` : ''}`,
+          type: 'followup_scheduled',
+          entityId: followUp._id.toString(),
+          entityType: 'lead',
+          link: `/leads/${linkedLead._id}`
+        });
+      }
+    } catch (err) {
+      console.warn('Failed to send follow-up notification:', err.message);
     }
   }
 

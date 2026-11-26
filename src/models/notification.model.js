@@ -19,8 +19,8 @@ const notificationSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['lead_assigned', 'quote_approval_needed', 'quote_approved', 'quote_rejected', 'quote_sent', 'general'],
-    default: 'general'
+    default: 'general',
+    trim: true
   },
   entityId: {
     type: String,
@@ -28,8 +28,8 @@ const notificationSchema = new mongoose.Schema({
   },
   entityType: {
     type: String,
-    enum: ['lead', 'quotation', 'customer', 'task', 'general'],
-    default: 'general'
+    default: 'general',
+    trim: true
   },
   link: {
     type: String,
