@@ -60,13 +60,34 @@ export const permissionsToMatrix = (permKeys = []) => {
   return matrix;
 };
 
+export const CANONICAL_PERMISSIONS = [
+  'view_assigned_leads',
+  'view_all_leads',
+  'create_edit_leads',
+  'reassign_leads',
+  'approve_discounts',
+  'manage_team',
+  'export_reports'
+];
+
+export const getSimplifiedPermissions = (permissionsList = []) => {
+  const permSet = new Set(Array.isArray(permissionsList) ? permissionsList : []);
+  const result = {};
+  for (const perm of CANONICAL_PERMISSIONS) {
+    result[perm] = permSet.has(perm);
+  }
+  return result;
+};
+
 export const formatRole = (r) => {
   if (!r) return null;
+  const permissionsList = Array.isArray(r.permissionsList) ? r.permissionsList : [];
   return {
     _id: (r._id || r.id).toString(),
     name: r.name,
     isSystem: Boolean(r.isSystem),
-    permissionsList: Array.isArray(r.permissionsList) ? r.permissionsList : [],
+    permissionsList,
+    simplifiedPermissions: getSimplifiedPermissions(permissionsList),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt
   };
@@ -127,12 +148,12 @@ export const fetchAllRoles = async () => {
 
   // Ensure Admin is always present
   if (!results.some(r => r.name === 'Admin')) {
-    results.unshift({
+    results.unshift(formatRole({
       _id: 'admin',
       name: 'Admin',
       isSystem: true,
       permissionsList: ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts', 'manage_team', 'export_reports']
-    });
+    }));
   }
 
   // Canonical sort: Admin, Sales Manager, Sales Executive, followed by custom roles
@@ -201,12 +222,14 @@ export const createRole = async (data) => {
 
   const permissionsList = Array.isArray(data.permissionsList) ? data.permissionsList : [];
   const scope = resolveScope(data.name, permissionsList, data.scope);
+  const simplifiedPermissions = getSimplifiedPermissions(permissionsList);
 
   const role = await Role.create({
     name: data.name.trim(),
     scope,
     isSystem: false,
-    permissionsList
+    permissionsList,
+    simplifiedPermissions
   });
 
   return await fetchRoleById(role._id);
@@ -246,6 +269,7 @@ export const updateRole = async (id, data) => {
   const targetName = updateFields.name || role.name;
   const targetPerms = data.permissionsList || role.permissionsList || [];
   updateFields.scope = resolveScope(targetName, targetPerms, data.scope);
+  updateFields.simplifiedPermissions = getSimplifiedPermissions(targetPerms);
 
   await Role.findByIdAndUpdate(role._id, { $set: updateFields }, { new: true });
   return await fetchRoleById(role._id);
