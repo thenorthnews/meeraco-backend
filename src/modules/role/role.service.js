@@ -81,12 +81,15 @@ export const getSimplifiedPermissions = (permissionsList = []) => {
 
 export const formatRole = (r) => {
   if (!r) return null;
-  const permissionsList = Array.isArray(r.permissionsList) ? r.permissionsList : [];
+  const permissionsList = Array.isArray(r.permissionsList)
+    ? r.permissionsList
+    : (r.simplifiedPermissions && typeof r.simplifiedPermissions === 'object'
+        ? Object.keys(r.simplifiedPermissions).filter(k => Boolean(r.simplifiedPermissions[k]))
+        : []);
   return {
     _id: (r._id || r.id).toString(),
     name: r.name,
     isSystem: Boolean(r.isSystem),
-    permissionsList,
     simplifiedPermissions: getSimplifiedPermissions(permissionsList),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt
@@ -220,7 +223,12 @@ export const createRole = async (data) => {
     throw error;
   }
 
-  const permissionsList = Array.isArray(data.permissionsList) ? data.permissionsList : [];
+  let permissionsList = [];
+  if (data.simplifiedPermissions && typeof data.simplifiedPermissions === 'object') {
+    permissionsList = Object.keys(data.simplifiedPermissions).filter(k => Boolean(data.simplifiedPermissions[k]));
+  } else if (Array.isArray(data.permissionsList)) {
+    permissionsList = data.permissionsList;
+  }
   const scope = resolveScope(data.name, permissionsList, data.scope);
   const simplifiedPermissions = getSimplifiedPermissions(permissionsList);
 
@@ -262,14 +270,21 @@ export const updateRole = async (id, data) => {
   if (data.name && (!role.isSystem || role.name !== 'Admin')) {
     updateFields.name = data.name.trim();
   }
-  if (data.permissionsList) {
-    updateFields.permissionsList = data.permissionsList;
+  let targetPerms = null;
+  if (data.simplifiedPermissions && typeof data.simplifiedPermissions === 'object') {
+    targetPerms = Object.keys(data.simplifiedPermissions).filter(k => Boolean(data.simplifiedPermissions[k]));
+  } else if (Array.isArray(data.permissionsList)) {
+    targetPerms = data.permissionsList;
+  }
+
+  if (targetPerms !== null) {
+    updateFields.permissionsList = targetPerms;
+    updateFields.simplifiedPermissions = getSimplifiedPermissions(targetPerms);
   }
 
   const targetName = updateFields.name || role.name;
-  const targetPerms = data.permissionsList || role.permissionsList || [];
-  updateFields.scope = resolveScope(targetName, targetPerms, data.scope);
-  updateFields.simplifiedPermissions = getSimplifiedPermissions(targetPerms);
+  const currentPerms = targetPerms !== null ? targetPerms : (role.permissionsList || []);
+  updateFields.scope = resolveScope(targetName, currentPerms, data.scope);
 
   await Role.findByIdAndUpdate(role._id, { $set: updateFields }, { new: true });
   return await fetchRoleById(role._id);
