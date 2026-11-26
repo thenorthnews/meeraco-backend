@@ -432,12 +432,16 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     }
   }
 
-  // Fetch all leads for this scope
-  const allScopedLeads = await Lead.find(baseLeadQuery)
-    .populate('assignedToId', 'name email mobile')
-    .populate('branchId', 'name code')
-    .sort({ createdAt: -1 })
-    .lean();
+  // Fetch all leads for this scope and active branches in parallel with lean projection
+  const [allScopedLeads, allBranches] = await Promise.all([
+    Lead.find(baseLeadQuery)
+      .select('stage estimatedValue value source name branchId assignedToId createdAt')
+      .populate('assignedToId', 'name email mobile')
+      .populate('branchId', 'name code')
+      .sort({ createdAt: -1 })
+      .lean(),
+    Branch.find({ active: { $ne: false } }).select('name code').lean()
+  ]);
 
   const scopedLeadIdSet = new Set(allScopedLeads.map(l => l._id.toString()));
 
@@ -495,20 +499,7 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     quoteQuery.branchId = branchObjectId;
   }
 
-  const rawQuotes = await Quotation.find(quoteQuery)
-    .populate('createdById', 'name email')
-    .sort({ createdAt: -1 })
-    .lean();
-
-  const quotesSent = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'sent').length;
-  const quotesAccepted = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'accepted').length;
-  const quotesReadyToSend = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'approved' || (q.approvalStatus || '').toLowerCase() === 'approved').length;
-  const quotesPendingApproval = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'pending approval' || (q.approvalStatus || '').toLowerCase() === 'pending').length;
-  const quotedValue = rawQuotes
-    .filter(q => ['sent', 'accepted', 'approved'].includes((q.status || '').toLowerCase()))
-    .reduce((sum, q) => sum + (Number(q.grandTotal || q.subtotal) || 0), 0);
-
-  // Follow-ups queries
+  // Follow-ups query setup
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
   const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
@@ -523,11 +514,28 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     followUpQuery.leadId = { $in: Array.from(scopedLeadIdSet).map(id => new mongoose.Types.ObjectId(id)) };
   }
 
-  const rawFollowUps = await FollowUp.find(followUpQuery)
-    .populate('leadId', 'name company phone')
-    .populate('createdById', 'name')
-    .sort({ followUpAt: 1 })
-    .lean();
+  // Fetch quotes and follow-ups in parallel with lean projection
+  const [rawQuotes, rawFollowUps] = await Promise.all([
+    Quotation.find(quoteQuery)
+      .select('quoteNumber leadId status approvalStatus grandTotal subtotal createdById createdAt')
+      .populate('createdById', 'name email')
+      .sort({ createdAt: -1 })
+      .lean(),
+    FollowUp.find(followUpQuery)
+      .select('leadId status doneAt followUpAt type title')
+      .populate('leadId', 'name company phone')
+      .populate('createdById', 'name')
+      .sort({ followUpAt: 1 })
+      .lean()
+  ]);
+
+  const quotesSent = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'sent').length;
+  const quotesAccepted = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'accepted').length;
+  const quotesReadyToSend = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'approved' || (q.approvalStatus || '').toLowerCase() === 'approved').length;
+  const quotesPendingApproval = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'pending approval' || (q.approvalStatus || '').toLowerCase() === 'pending').length;
+  const quotedValue = rawQuotes
+    .filter(q => ['sent', 'accepted', 'approved'].includes((q.status || '').toLowerCase()))
+    .reduce((sum, q) => sum + (Number(q.grandTotal || q.subtotal) || 0), 0);
 
   let followUpsToday = 0;
   let followUpsOverdue = 0;
@@ -587,10 +595,9 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
   });
   const bySalesperson = Array.from(spMap.values()).sort((a, b) => b.count - a.count);
 
-  // By Branch (Regional Volume & Conversion)
-  const allBranches = await Branch.find({ isActive: { $ne: false } }).select('name').lean();
+  // By Branch (Regional Volume & Conversion) - uses allBranches already fetched in parallel
   const brMap = new Map();
-  allBranches.forEach(b => {
+  (allBranches || []).forEach(b => {
     brMap.set(b._id.toString(), {
       id: b._id.toString(),
       name: b.name,
