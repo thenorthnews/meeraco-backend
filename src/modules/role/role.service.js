@@ -60,6 +60,20 @@ export const permissionsToMatrix = (permKeys = []) => {
   return matrix;
 };
 
+export const formatRole = (r) => {
+  if (!r) return null;
+  return {
+    _id: (r._id || r.id).toString(),
+    name: r.name,
+    description: r.description || '',
+    scope: r.scope || 'own',
+    isSystem: Boolean(r.isSystem),
+    permissionsList: Array.isArray(r.permissionsList) ? r.permissionsList : [],
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt
+  };
+};
+
 export const fetchAllRoles = async () => {
   let roles = await Role.find().sort({ createdAt: 1 }).lean();
 
@@ -70,24 +84,21 @@ export const fetchAllRoles = async () => {
         description: 'System Administrator with branch and team management rights.',
         scope: 'all',
         isSystem: true,
-        permissionsList: ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts', 'manage_team', 'export_reports'],
-        simplifiedPermissions: { view_assigned_leads: true, view_all_leads: true, create_edit_leads: true, reassign_leads: true, approve_discounts: true, manage_team: true, export_reports: true }
+        permissionsList: ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts', 'manage_team', 'export_reports']
       },
       {
         name: 'Sales Manager',
         description: 'Branch or territory manager with pipeline access.',
         scope: 'districts',
         isSystem: true,
-        permissionsList: ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts'],
-        simplifiedPermissions: { view_assigned_leads: true, view_all_leads: true, create_edit_leads: true, reassign_leads: true, approve_discounts: true, manage_team: false, export_reports: false }
+        permissionsList: ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts']
       },
       {
         name: 'Sales Executive',
         description: 'Individual sales rep handling assigned leads.',
         scope: 'own',
         isSystem: true,
-        permissionsList: ['view_assigned_leads', 'create_edit_leads'],
-        simplifiedPermissions: { view_assigned_leads: true, view_all_leads: false, create_edit_leads: true, reassign_leads: false, approve_discounts: false, manage_team: false, export_reports: false }
+        permissionsList: ['view_assigned_leads', 'create_edit_leads']
       }
     ];
 
@@ -114,27 +125,7 @@ export const fetchAllRoles = async () => {
     }
   }
 
-  const results = await Promise.all(
-    roles.map(async (r) => {
-      const usersCount = await User.countDocuments({ roleId: r._id });
-      const isAdmin = (r.name || '').toLowerCase() === 'admin' || r._id === 'admin';
-      const matrix = isAdmin
-        ? Object.fromEntries(MODULES.map(m => [m, { view: true, create: true, edit: true, delete: true, export: true }]))
-        : permissionsToMatrix(r.permissionsList || []);
-
-      return {
-        _id: r._id.toString(),
-        name: r.name,
-        description: r.description,
-        scope: r.scope,
-        isSystem: r.isSystem,
-        permissionsList: r.permissionsList || [],
-        simplifiedPermissions: r.simplifiedPermissions || {},
-        usersCount,
-        matrix
-      };
-    })
-  );
+  const results = roles.map(r => formatRole(r));
 
   // Ensure Admin is always present
   if (!results.some(r => r.name === 'Admin')) {
@@ -144,10 +135,7 @@ export const fetchAllRoles = async () => {
       description: 'System Administrator with full access across all modules and branches.',
       scope: 'all',
       isSystem: true,
-      usersCount: 1,
-      permissionsList: ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts', 'manage_team', 'export_reports'],
-      simplifiedPermissions: { view_assigned_leads: true, view_all_leads: true, create_edit_leads: true, reassign_leads: true, approve_discounts: true, manage_team: true, export_reports: true },
-      matrix: Object.fromEntries(MODULES.map(m => [m, { view: true, create: true, edit: true, delete: true, export: true }]))
+      permissionsList: ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts', 'manage_team', 'export_reports']
     });
   }
 
@@ -162,18 +150,7 @@ export const fetchAllRoles = async () => {
     return a.name.localeCompare(b.name);
   });
 
-  return results.map(r => {
-    if (r.name === 'Admin' || r._id === 'admin' || r.id === 'admin') {
-      return {
-        ...r,
-        description: 'System Administrator with full access across all modules and branches.',
-        scope: 'all',
-        isSystem: true,
-        matrix: Object.fromEntries(MODULES.map(m => [m, { view: true, create: true, edit: true, delete: true, export: true }]))
-      };
-    }
-    return r;
-  });
+  return results;
 };
 
 export const fetchRoleById = async (id) => {
@@ -201,18 +178,7 @@ export const fetchRoleById = async (id) => {
     throw error;
   }
 
-  const isAdmin = (role.name || '').toLowerCase() === 'admin';
-  const matrix = isAdmin
-    ? Object.fromEntries(MODULES.map(m => [m, { view: true, create: true, edit: true, delete: true, export: true }]))
-    : permissionsToMatrix(role.permissionsList || []);
-
-  return {
-    ...role,
-    _id: role._id.toString(),
-    permissionsList: role.permissionsList || [],
-    simplifiedPermissions: role.simplifiedPermissions || {},
-    matrix
-  };
+  return formatRole(role);
 };
 
 export const createRole = async (data) => {
