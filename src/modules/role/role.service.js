@@ -65,7 +65,6 @@ export const formatRole = (r) => {
   return {
     _id: (r._id || r.id).toString(),
     name: r.name,
-    scope: r.scope || 'own',
     isSystem: Boolean(r.isSystem),
     permissionsList: Array.isArray(r.permissionsList) ? r.permissionsList : [],
     createdAt: r.createdAt,
@@ -131,8 +130,6 @@ export const fetchAllRoles = async () => {
     results.unshift({
       _id: 'admin',
       name: 'Admin',
-      description: 'System Administrator with full access across all modules and branches.',
-      scope: 'all',
       isSystem: true,
       permissionsList: ['view_assigned_leads', 'view_all_leads', 'create_edit_leads', 'reassign_leads', 'approve_discounts', 'manage_team', 'export_reports']
     });
