@@ -51,10 +51,7 @@ async function seedDatabase() {
     pincode: '110020',
     gstin: '07AABCM1234C1Z5',
     pan: 'AABCM1234C',
-    cin: 'U29308DL2015PTC123456',
-    currency: 'INR',
-    financialYearStart: '04-01',
-    financialYearEnd: '03-31'
+    cin: 'U29308DL2015PTC123456'
   });
   console.log('✅ Super Admin & Organization Profile created');
 

@@ -24,20 +24,13 @@ export const registerDeviceToken = async (userId, { token, platform = 'web' } = 
     return { success: true, count: 1, token };
   }
 
-  if (!account.deviceTokens) account.deviceTokens = [];
-
-  const existingIdx = account.deviceTokens.findIndex(d => d.token === token);
-  if (existingIdx !== -1) {
-    account.deviceTokens[existingIdx].lastActiveAt = new Date();
-    account.deviceTokens[existingIdx].platform = platform;
-  } else {
-    account.deviceTokens.push({ token, platform, registeredAt: new Date(), lastActiveAt: new Date() });
-  }
-
   account.fcmToken = token;
+  if (account.deviceTokens !== undefined) {
+    account.set('deviceTokens', undefined, { strict: false });
+  }
   await account.save();
 
-  return { success: true, count: account.deviceTokens.length, token };
+  return { success: true, token };
 };
 
 /**

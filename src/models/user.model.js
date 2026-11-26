@@ -74,13 +74,7 @@ const userSchema = new mongoose.Schema({
   fcmToken: {
     type: String,
     default: null
-  },
-  deviceTokens: [{
-    token: { type: String, required: true },
-    platform: { type: String, default: 'web' },
-    registeredAt: { type: Date, default: Date.now },
-    lastActiveAt: { type: Date, default: Date.now }
-  }]
+  }
 }, {
   timestamps: true
 });

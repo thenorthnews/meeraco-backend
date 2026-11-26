@@ -116,27 +116,9 @@ const superAdminSchema = new mongoose.Schema({
     type: String,
     default: 'U29308DL2015PTC123456'
   },
-  msmeNumber: {
+  fcmToken: {
     type: String,
     default: null
-  },
-
-  // 6. Financial & Currency Settings
-  currency: {
-    type: String,
-    default: 'INR'
-  },
-  currencySymbol: {
-    type: String,
-    default: '₹'
-  },
-  financialYearStart: {
-    type: String,
-    default: '04-01' // 1st April
-  },
-  financialYearEnd: {
-    type: String,
-    default: '03-31' // 31st March
   },
   timezone: {
     type: String,
