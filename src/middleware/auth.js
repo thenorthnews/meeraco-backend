@@ -22,11 +22,13 @@ export const authenticate = async (req, res, next) => {
     if (!user) {
       const superAdmin = await SuperAdmin.findById(userId).lean();
       if (superAdmin) {
+        const { Role } = await import('../models/role.model.js');
+        const adminRole = await Role.findOne({ name: 'Admin' }).lean();
         user = {
           ...superAdmin,
           id: superAdmin._id.toString(),
           role: 'Admin',
-          roleId: { name: 'Admin', scope: 'all' }
+          roleId: adminRole || { _id: 'admin', name: 'Admin', scope: 'all' }
         };
       }
     }

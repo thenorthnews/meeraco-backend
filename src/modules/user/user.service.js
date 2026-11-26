@@ -22,7 +22,7 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
     ];
   }
 
-  const [total, users, superAdmins] = await Promise.all([
+  const [total, users, superAdmins, adminRoleDoc] = await Promise.all([
     User.countDocuments(query),
     User.find(query)
       .populate('roleId', 'name scope isSystem')
@@ -31,8 +31,11 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
       .skip(skip)
       .limit(limitNum)
       .lean(),
-    SuperAdmin.find().select('name email mobile lastLoginAt createdAt').lean()
+    SuperAdmin.find().select('name email mobile lastLoginAt createdAt').lean(),
+    Role.findOne({ name: 'Admin' }).select('_id').lean()
   ]);
+
+  const adminRoleId = adminRoleDoc?._id?.toString() || '6af554226700ac211f33d32a';
 
   // Collect all managers to resolve names
   const managerIds = [...new Set(users.map(u => u.managerId).filter(Boolean))];
@@ -54,13 +57,16 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
     const mgrIdStr = u.managerId?.toString();
     const reportsToName = mgrIdStr ? (managerNameMap.get(mgrIdStr) || (typeof u.managerId === 'object' ? u.managerId.name : null)) : null;
 
+    const resolvedRoleId = (u.roleId?._id || u.roleId)?.toString();
+    const finalRoleId = (resolvedRoleId && resolvedRoleId !== 'admin') ? resolvedRoleId : adminRoleId;
+
     return {
       _id: u._id.toString(),
       name: u.name,
       email: u.email,
       mobile: u.mobile,
-      roleId: u.roleId?._id?.toString() || u.roleId,
-      roleName: u.roleId?.name || 'User',
+      roleId: finalRoleId,
+      roleName: u.roleId?.name || (finalRoleId === adminRoleId ? 'Admin' : 'User'),
       branchId: u.branchId?._id?.toString() || null,
       branchName: u.branchId?.name || '—',
       managerId: mgrIdStr || null,
@@ -78,12 +84,12 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
     name: sa.name ? sa.name.replace(/sxsxsxdcdc/gi, '').replace(/\(Owner\)/gi, '').trim() || 'Meera Rao' : 'Meera Rao',
     email: sa.email,
     mobile: sa.mobile || '9000000000',
-    roleId: 'admin',
+    roleId: adminRoleId,
     roleName: 'Admin',
     branchId: null,
     branchName: 'Bengaluru',
     managerId: null,
-    reportsTo: 'â€”',
+    reportsTo: '—',
     active: true,
     mobileAccess: true,
     districts: [],
