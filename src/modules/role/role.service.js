@@ -180,6 +180,20 @@ export const fetchRoleById = async (id) => {
   return formatRole(role);
 };
 
+export const resolveScope = (name = '', permissionsList = [], explicitScope = null) => {
+  const norm = (name || '').toLowerCase().trim();
+  if (norm === 'admin' || norm === 'super admin' || norm === 'super_admin') {
+    return 'all';
+  }
+  if (explicitScope && ['all', 'districts', 'own'].includes(explicitScope)) {
+    return explicitScope;
+  }
+  if (Array.isArray(permissionsList) && permissionsList.includes('view_all_leads')) {
+    return 'districts';
+  }
+  return 'own';
+};
+
 export const createRole = async (data) => {
   const existing = await Role.findOne({ name: data.name.trim() });
   if (existing) {
@@ -189,10 +203,11 @@ export const createRole = async (data) => {
   }
 
   const permissionsList = Array.isArray(data.permissionsList) ? data.permissionsList : [];
+  const scope = resolveScope(data.name, permissionsList, data.scope);
 
   const role = await Role.create({
     name: data.name.trim(),
-    scope: data.scope || (permissionsList.includes('view_all_leads') ? 'districts' : 'own'),
+    scope,
     isSystem: false,
     permissionsList
   });
@@ -227,12 +242,13 @@ export const updateRole = async (id, data) => {
   if (data.name && (!role.isSystem || role.name !== 'Admin')) {
     updateFields.name = data.name.trim();
   }
-  if (data.scope && (!role.isSystem || role.name !== 'Admin')) {
-    updateFields.scope = data.scope;
-  }
   if (data.permissionsList) {
     updateFields.permissionsList = data.permissionsList;
   }
+
+  const targetName = updateFields.name || role.name;
+  const targetPerms = data.permissionsList || role.permissionsList || [];
+  updateFields.scope = resolveScope(targetName, targetPerms, data.scope);
 
   await Role.findByIdAndUpdate(role._id, { $set: updateFields }, { new: true });
   return await fetchRoleById(role._id);
