@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import apiRouter from './routes/index.js';
 import { notFound, serverError } from './helpers/response.helper.js';
+import { isOriginAllowed } from './config/cors.js';
 
 dotenv.config();
 
@@ -13,13 +14,19 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 
-// Bulletproof Universal CORS for Local Network (192.168.x.x) & Localhost Development
+// Restricted CORS: CLIENT_URL, production domain, and local dev/LAN only
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin) {
+    if (!isOriginAllowed(origin)) {
+      return res.status(403).json({
+        success: false,
+        statusCode: 403,
+        message: 'CORS policy: Origin not allowed'
+      });
+    }
     res.setHeader('Access-Control-Allow-Origin', origin);
-  } else {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Vary', 'Origin');
   }
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');

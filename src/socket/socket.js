@@ -1,4 +1,5 @@
 import { Server } from 'socket.io';
+import { isOriginAllowed } from '../config/cors.js';
 
 let io = null;
 
@@ -8,7 +9,10 @@ let io = null;
 export const initSocket = (httpServer) => {
   io = new Server(httpServer, {
     cors: {
-      origin: (origin, callback) => callback(null, true),
+      origin: (origin, callback) => {
+        if (isOriginAllowed(origin)) return callback(null, true);
+        return callback(new Error('CORS policy: Origin not allowed'), false);
+      },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
     },
