@@ -44,8 +44,13 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, se
     Quotation.find(query)
       .populate({
         path: 'leadId',
-        select: 'leadNumber name title company phone branchId',
-        populate: { path: 'branchId', select: 'name code' }
+        select: 'leadNumber name title company phone branchId assignedToId createdById assignedById',
+        populate: [
+          { path: 'branchId', select: 'name code' },
+          { path: 'assignedToId', select: 'name email' },
+          { path: 'createdById', select: 'name email' },
+          { path: 'assignedById', select: 'name email' }
+        ]
       })
       .populate('customerId', 'customerNumber name companyName contacts')
       .populate('branchId', 'name code')
@@ -83,6 +88,16 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, se
         q.customerId?.contacts?.[0]?.mobile ||
         '';
 
+      const resolvedCreator = (q.createdById && typeof q.createdById === 'object' && q.createdById._id)
+        ? q.createdById
+        : ((q.leadId?.assignedToId && typeof q.leadId.assignedToId === 'object' && q.leadId.assignedToId._id)
+          ? q.leadId.assignedToId
+          : ((q.leadId?.createdById && typeof q.leadId.createdById === 'object' && q.leadId.createdById._id)
+            ? q.leadId.createdById
+            : ((q.leadId?.assignedById && typeof q.leadId.assignedById === 'object' && q.leadId.assignedById._id)
+              ? q.leadId.assignedById
+              : null)));
+
       return {
         _id: q._id.toString(),
         quoteNumber: q.quoteNumber,
@@ -99,10 +114,14 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, se
         leadId: leadObj,
         leadName: q.leadId?.name || '',
         phone: phoneVal,
-        createdBy: q.createdById?.name || q.preparedBy || '—',
-        createdById: q.createdById?._id || q.createdById,
+        createdBy: resolvedCreator?.name || q.preparedBy || '—',
+        createdById: resolvedCreator?._id
+          ? { _id: resolvedCreator._id.toString(), name: resolvedCreator.name || '', email: resolvedCreator.email || '' }
+          : (q.createdById || null),
         approvedBy: q.approvedBy || q.approvedById?.name || (q.status === 'Approved' ? 'Sales Manager' : '—'),
-        approvedById: q.approvedById?._id || q.approvedById,
+        approvedById: (q.approvedById && typeof q.approvedById === 'object' && q.approvedById._id)
+          ? { _id: q.approvedById._id.toString(), name: q.approvedById.name || '', email: q.approvedById.email || '' }
+          : q.approvedById,
         approvalStatus: q.approvalStatus || (q.status === 'Approved' ? 'Approved' : (q.status === 'Draft' ? 'Draft' : 'Pending')),
         company: q.leadId?.company || q.customerId?.companyName || q.customerId?.name || '',
         paymentTerms: q.paymentTerms || '',
@@ -245,6 +264,9 @@ export const updateQuotationContent = async (id, data, user = null) => {
       validityDays: data.validityDays != null ? Number(data.validityDays) : 30
     });
   } else {
+    if (!quote.createdById && (user?._id || user?.id)) {
+      quote.createdById = user._id || user.id;
+    }
     // If existing quote has no branchId, set from data or linked lead
     if (!quote.branchId) {
       let bId = data.branchId || null;

@@ -121,6 +121,7 @@ const saveAvatarBuffer = (userId, ext, buffer) => {
  * ✏️ Update Profile Details (with optional multipart/base64 avatar in one API)
  */
 export const updateProfile = async (req, res) => {
+  console.log("🚀 ~ updateProfile ~ req:", req.body)
   try {
     const userId = req.user?.id || req.user?._id || 'profile';
     const payload = { ...(req.body || {}) };
