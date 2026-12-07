@@ -261,11 +261,67 @@ export const sendLeadNotificationEmail = async (toEmail, executiveName, lead) =>
   }
 };
 
+/**
+ * 6. Send Quotation Email to Client
+ */
+export const sendQuotationEmail = async ({ toEmail, subject, message, quoteNumber, customerName, grandTotal, items = [] }) => {
+  const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const itemsRows = (items || []).map((it) => `
+    <tr>
+      <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a;">${esc(it.description || 'Genset Equipment')}</td>
+      <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: center; color: #334155;">${Number(it.quantity || it.qty || 1)}</td>
+      <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: right; color: #334155;">₹${Number(it.unitPrice || it.rate || 0).toLocaleString('en-IN')}</td>
+      <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: center; color: #334155;">${Number(it.gstPct ?? 18)}%</td>
+    </tr>
+  `).join('');
+
+  const mailOptions = {
+    from: `"${appName}" <${senderEmail}>`,
+    to: toEmail,
+    subject: subject || `Quotation ${quoteNumber || ''} — ${appName}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; padding: 24px; color: #1e293b; max-width: 640px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
+        <h2 style="color: #dc2626; margin: 0 0 6px;">Quotation ${esc(quoteNumber)}</h2>
+        <p style="color: #475569; font-size: 14px; margin: 0 0 16px;">Prepared for <strong>${esc(customerName || 'Valued Client')}</strong></p>
+        ${message ? `<p style="color: #334155; font-size: 14px; line-height: 1.55; white-space: pre-line; margin: 0 0 18px;">${esc(message)}</p>` : ''}
+        ${itemsRows ? `
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px;">
+            <thead>
+              <tr style="background: #f8fafc; color: #475569;">
+                <th style="padding: 8px 10px; text-align: left; border-bottom: 1px solid #cbd5e1;">Item</th>
+                <th style="padding: 8px 10px; text-align: center; border-bottom: 1px solid #cbd5e1;">Qty</th>
+                <th style="padding: 8px 10px; text-align: right; border-bottom: 1px solid #cbd5e1;">Rate</th>
+                <th style="padding: 8px 10px; text-align: center; border-bottom: 1px solid #cbd5e1;">GST</th>
+              </tr>
+            </thead>
+            <tbody>${itemsRows}</tbody>
+          </table>
+        ` : ''}
+        <div style="padding: 12px 16px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; color: #991b1b;">
+          <span>Grand Total (incl. GST):&nbsp;</span>
+          <span>₹${Math.round(Number(grandTotal) || 0).toLocaleString('en-IN')}</span>
+        </div>
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+        <p style="color: #94a3b8; font-size: 12px; margin: 0;">${appName} • Meeraco Power Systems</p>
+      </div>
+    `,
+  };
+
+  if (!process.env.EMAIL_USER) {
+    logger.info(`[EMAIL SIMULATED - NO SMTP ENV] Quotation ${quoteNumber} to ${toEmail}`);
+    return { simulated: true, toEmail };
+  }
+  const info = await transporter.sendMail(mailOptions);
+  logger.info(`[QUOTATION EMAIL SENT] To: ${toEmail} | Quote: ${quoteNumber} | MsgId: ${info.messageId}`);
+  return info;
+};
+
 export default {
   sendOTPEmail,
   sendWelcomeEmail,
   sendForgotPasswordEmail,
   sendPasswordResetSuccessEmail,
   sendLeadNotificationEmail,
+  sendQuotationEmail,
 };
 

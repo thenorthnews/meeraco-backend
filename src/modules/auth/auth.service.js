@@ -1,9 +1,11 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { User, SuperAdmin, Role } from '../../models/index.js';
+import { User, Role } from '../../models/index.js';
 import { sendOTPEmail } from '../../helpers/email.helper.js';
 import logger from '../../helpers/logger.js';
+import { fetchGeneralSettings } from '../settings/settings.service.js';
+import { upsertUserDeviceToken, removeUserDeviceToken } from '../notification/notification.service.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'meeraco-crm-super-secret-key-2026';
 
@@ -25,28 +27,22 @@ export const cleanPhoneNumber = (rawPhone) => {
 };
 
 /**
- * Find user by 10-digit mobile number across SuperAdmin and User collections
+ * Find user by 10-digit mobile number
  */
 export const findUserByMobile = async (cleanPhone) => {
   const phonePattern = new RegExp(`${cleanPhone}$`);
-  let user = await SuperAdmin.findOne({ mobile: phonePattern });
-  if (user) {
-    return { user, isSuperAdmin: true };
-  }
-  user = await User.findOne({ mobile: phonePattern }).populate('roleId').populate('branchId');
-  return { user, isSuperAdmin: false };
+  const user = await User.findOne({ mobile: phonePattern }).populate('roleId').populate('branchId');
+  const isSuperAdmin = user?.email === 'owner@meeraco.demo' || user?.roleId?.name === 'Admin';
+  return { user, isSuperAdmin };
 };
 
 /**
- * Find user by ID across SuperAdmin and User collections
+ * Find user by ID
  */
 export const findUserById = async (userId) => {
-  let user = await SuperAdmin.findById(userId);
-  if (user) {
-    return { user, isSuperAdmin: true };
-  }
-  user = await User.findById(userId).populate('roleId').populate('branchId');
-  return { user, isSuperAdmin: false };
+  const user = await User.findById(userId).populate('roleId').populate('branchId');
+  const isSuperAdmin = user?.email === 'owner@meeraco.demo' || user?.roleId?.name === 'Admin';
+  return { user, isSuperAdmin };
 };
 
 /**
@@ -138,9 +134,9 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [])
     ? 'Admin'
     : (user.roleId?.name || (typeof user.role === 'string' ? user.role : 'User'));
 
-  const roleId = isSuperAdmin
-    ? 'admin'
-    : (user.roleId?._id?.toString() || user.roleId?.id || (typeof user.roleId === 'string' ? user.roleId : null));
+  const roleId = user.roleId?._id?.toString()
+    || user.roleId?.id
+    || (typeof user.roleId === 'string' ? user.roleId : (isSuperAdmin ? 'admin' : null));
 
   const branchData = user.branchId && typeof user.branchId === 'object' && (user.branchId._id || user.branchId.id)
     ? {
@@ -163,6 +159,7 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [])
     roleId,
     branch: branchData,
     permissions: perms,
+    deviceTokens: Array.isArray(user.deviceTokens) ? user.deviceTokens : [],
     lastLoginAt: user.lastLoginAt || null
   };
 };
@@ -215,12 +212,11 @@ export const sendPhoneOtp = async (rawPhone) => {
   const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
 
   // Store OTP in MongoDB
-  const Model = isSuperAdmin ? SuperAdmin : User;
-  await Model.findByIdAndUpdate(user._id, {
+  await User.findByIdAndUpdate(user._id, {
     $set: { otp: code, otpExpiresAt: otpExpiry }
   });
 
-  logger.info(`[PHONE OTP STORED IN DB] Mobile: +91 ${cleanPhone} | Model: ${isSuperAdmin ? 'SuperAdmin' : 'User'} | Name: ${user.name} | OTP: ${code}`);
+  logger.info(`[PHONE OTP STORED IN DB] Mobile: +91 ${cleanPhone} | Name: ${user.name} | OTP: ${code}`);
 
   if (user.email) {
     try {
@@ -240,7 +236,12 @@ export const sendPhoneOtp = async (rawPhone) => {
 /**
  * 🔐 Verify OTP and authenticate user
  */
-export const verifyPhoneOtp = async (rawPhone, otp) => {
+const normalizePlatform = (platform) => {
+  const p = String(platform || '').trim().toLowerCase();
+  return ['web', 'android', 'ios'].includes(p) ? p : 'web';
+};
+
+export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, platform } = {}) => {
   const cleanPhone = cleanPhoneNumber(rawPhone);
   const cleanOtp = String(otp || '').trim();
 
@@ -285,12 +286,17 @@ export const verifyPhoneOtp = async (rawPhone, otp) => {
     throw error;
   }
 
-  // Clear OTP from MongoDB upon successful verification & record lastLoginAt
+  // Clear OTP from MongoDB upon successful verification & record lastLoginAt and deviceTokens
   const loginDate = new Date();
-  const Model = isSuperAdmin ? SuperAdmin : User;
-  await Model.findByIdAndUpdate(user._id, {
-    $set: { otp: null, otpExpiresAt: null, lastLoginAt: loginDate }
+  const resolvedPlatform = normalizePlatform(platform);
+  const updateFields = { otp: null, otpExpiresAt: null, lastLoginAt: loginDate };
+  await User.findByIdAndUpdate(user._id, {
+    $set: updateFields
   });
+  if (typeof deviceToken === 'string' && deviceToken.trim()) {
+    const updatedTokens = await upsertUserDeviceToken(user._id, deviceToken, resolvedPlatform, undefined, deviceId);
+    if (updatedTokens) user.deviceTokens = updatedTokens;
+  }
 
   logger.info(`[OTP VERIFIED & CLEARED] Mobile: +91 ${cleanPhone} | User: ${user.name}`);
 
@@ -300,26 +306,32 @@ export const verifyPhoneOtp = async (rawPhone, otp) => {
 
   user.lastLoginAt = loginDate;
 
+  let settings = null;
+  try {
+    const generalData = await fetchGeneralSettings();
+    if (generalData) {
+      const { logo, ...restGeneral } = generalData;
+      settings = restGeneral;
+    }
+  } catch (settingsErr) {
+    logger.warn(`[VERIFY OTP SETTINGS FETCH NOTE] ${settingsErr.message}`);
+  }
+
   return {
     user: formatAuthUser(user, isSuperAdmin, permissionsList),
-    token
+    token,
+    settings
   };
 };
 
 /**
  * 📧 Login with Email and Password
  */
-export const loginUser = async ({ email, password }) => {
+export const loginUser = async ({ email, password, deviceToken, deviceId, platform }) => {
   const cleanEmail = String(email || '').toLowerCase().trim();
 
-  let user = await SuperAdmin.findOne({ email: cleanEmail });
-  let isSuperAdmin = false;
-
-  if (user) {
-    isSuperAdmin = true;
-  } else {
-    user = await User.findOne({ email: cleanEmail }).populate('roleId').populate('branchId');
-  }
+  const user = await User.findOne({ email: cleanEmail }).populate('roleId').populate('branchId');
+  const isSuperAdmin = user?.email === 'owner@meeraco.demo' || user?.roleId?.name === 'Admin';
 
   if (!user || (!user.active && !isSuperAdmin)) {
     const error = new Error('Invalid email or password');
@@ -335,8 +347,12 @@ export const loginUser = async ({ email, password }) => {
   }
 
   const now = new Date();
-  const Model = isSuperAdmin ? SuperAdmin : User;
-  await Model.findByIdAndUpdate(user._id, { $set: { lastLoginAt: now } });
+  const resolvedPlatform = normalizePlatform(platform);
+  await User.findByIdAndUpdate(user._id, { $set: { lastLoginAt: now } });
+  if (typeof deviceToken === 'string' && deviceToken.trim()) {
+    const updatedTokens = await upsertUserDeviceToken(user._id, deviceToken, resolvedPlatform, undefined, deviceId);
+    if (updatedTokens) user.deviceTokens = updatedTokens;
+  }
 
   const roleName = isSuperAdmin ? 'Admin' : (user.roleId?.name || 'User');
   const token = generateAuthToken(user, roleName);
@@ -349,6 +365,23 @@ export const loginUser = async ({ email, password }) => {
     user: formatAuthUser(user, isSuperAdmin, permissionsList),
     token
   };
+};
+
+/**
+ * 🚪 Logout User (clears deviceToken & pending OTP)
+ */
+export const logoutUser = async (userId, deviceToken = null, deviceId = null) => {
+  if (!userId) return { loggedOut: true, deviceToken: null };
+  if (mongoose.Types.ObjectId.isValid(userId)) {
+    await removeUserDeviceToken(userId, deviceToken, deviceId);
+    await User.findByIdAndUpdate(userId, {
+      $set: {
+        otp: null,
+        otpExpiresAt: null
+      }
+    });
+  }
+  return { loggedOut: true, deviceToken: null };
 };
 
 /**
@@ -375,19 +408,14 @@ export const updateProfile = async (userId, data) => {
   if (data.name) updateData.name = data.name.trim();
   if (data.mobile || data.phone) updateData.mobile = (data.mobile || data.phone).trim();
   if (typeof data.avatar !== 'undefined') updateData.avatar = data.avatar;
-  if (data.password && data.password.trim()) {
-    updateData.password = await bcrypt.hash(data.password, 10);
-  }
 
-  let user = await SuperAdmin.findById(userId);
-  let isSuperAdmin = false;
+  const hasPushUpdate = typeof data.pushNotification !== 'undefined';
+  const pushBool = data.pushNotification === true || data.pushNotification === 'true';
+  const targetToken = String(data.deviceToken || data.token || '').trim();
+  const targetDeviceId = String(data.deviceId || '').trim();
+  const targetPlatform = data.platform ? String(data.platform).trim().toLowerCase() : '';
 
-  if (user) {
-    isSuperAdmin = true;
-    user = await SuperAdmin.findByIdAndUpdate(userId, { $set: updateData }, { new: true });
-  } else {
-    user = await User.findByIdAndUpdate(userId, { $set: updateData }, { new: true }).populate('roleId').populate('branchId');
-  }
+  let user = await User.findByIdAndUpdate(userId, { $set: updateData }, { new: true }).populate('roleId').populate('branchId');
 
   if (!user) {
     const error = new Error('User not found');
@@ -395,6 +423,32 @@ export const updateProfile = async (userId, data) => {
     throw error;
   }
 
+  if (hasPushUpdate && Array.isArray(user.deviceTokens) && user.deviceTokens.length > 0) {
+    let changed = false;
+    user.deviceTokens.forEach(entry => {
+      if (targetDeviceId || targetToken) {
+        const matchDevice = targetDeviceId && entry.deviceId === targetDeviceId;
+        const matchToken = targetToken && entry.token === targetToken;
+        if (matchDevice || matchToken) {
+          entry.pushNotification = pushBool;
+          entry.updatedAt = new Date();
+          changed = true;
+        }
+      } else if (targetPlatform) {
+        if (entry.platform === targetPlatform) {
+          entry.pushNotification = pushBool;
+          entry.updatedAt = new Date();
+          changed = true;
+        }
+      } else {
+        entry.pushNotification = pushBool;
+        changed = true;
+      }
+    });
+    if (changed) await user.save();
+  }
+
+  const isSuperAdmin = user.email === 'owner@meeraco.demo' || user.roleId?.name === 'Admin';
   const permissionsList = await getUserPermissionsList(user, isSuperAdmin);
   return formatAuthUser(user, isSuperAdmin, permissionsList);
 };

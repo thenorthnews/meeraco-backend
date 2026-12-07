@@ -22,6 +22,10 @@ export const createQuotationSchema = Joi.object({
   clientState: Joi.string().allow('', null),
   deliveryTimeline: Joi.string().allow('', null),
   paymentTerms: Joi.string().allow('', null),
+  siteLoadCalculation: Joi.string().allow('', null).optional(),
+  loadPhase: Joi.string().allow('', null).optional(),
+  suggestedKva: Joi.string().allow('', null).optional(),
+  finalisedKva: Joi.string().allow('', null).optional(),
   validityDays: Joi.number().min(0).allow('', null).default(30),
   warrantyMonths: Joi.number().integer().min(0).default(24),
   freightAmount: Joi.number().min(0).default(0),
@@ -39,6 +43,7 @@ export const updateQuotationStatusSchema = Joi.object({
     'any.required': 'Status is required'
   }),
   notes: Joi.string().allow('', null),
+  reason: Joi.string().allow('', null),
   leadId: Joi.string().allow('', null)
 });
 

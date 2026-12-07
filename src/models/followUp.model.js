@@ -30,11 +30,6 @@ const followUpSchema = new mongoose.Schema({
     default: '',
     trim: true
   },
-  notes: {
-    type: String,
-    default: '',
-    trim: true
-  },
   followUpAt: {
     type: Date,
     required: [true, 'Follow-up date & time is required']
@@ -52,6 +47,14 @@ const followUpSchema = new mongoose.Schema({
     type: String,
     enum: ['Pending', 'Completed', 'Overdue', 'Cancelled'],
     default: 'Pending'
+  },
+  reminder30Sent: {
+    type: Boolean,
+    default: false
+  },
+  reminder2Sent: {
+    type: Boolean,
+    default: false
   }
 }, {
   timestamps: true,

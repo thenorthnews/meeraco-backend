@@ -2,14 +2,15 @@ import mongoose from 'mongoose';
 import { Quotation, Lead, LeadActivity, Customer, User } from '../../models/index.js';
 import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/socket.js';
 import { recordActivity } from '../lead/lead.service.js';
-import { sendNotification, createNotification, notifyManagersAndAdmins } from '../notification/notification.service.js';
+import { notifyEvent, NOTIFICATION_TYPE } from '../notification/notification.service.js';
+import { sendQuotationEmail } from '../../helpers/email.helper.js';
 
 export const generateQuoteNumber = async () => {
   const count = await Quotation.countDocuments();
   return `MEE-Q-${String(count + 1).padStart(5, '0')}`;
 };
 
-export const fetchQuotations = async ({ status, branchId, leadId, customerId, page = 1, limit = 50 }) => {
+export const fetchQuotations = async ({ status, branchId, leadId, customerId, search, page = 1, limit = 50 }) => {
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.max(1, Number(limit) || 50);
   const skip = (pageNum - 1) * limitNum;
@@ -20,15 +21,33 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, pa
   if (leadId) query.leadId = leadId;
   if (customerId) query.customerId = customerId;
 
+  if (search && search.trim()) {
+    const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rx = new RegExp(escaped, 'i');
+    const [matchedLeads, matchedCustomers] = await Promise.all([
+      Lead.find({
+        $or: [{ name: rx }, { company: rx }, { phone: rx }, { leadNumber: rx }]
+      }).select('_id').lean(),
+      Customer.find({
+        $or: [{ name: rx }, { companyName: rx }, { 'contacts.mobile': rx }, { 'contacts.phone': rx }]
+      }).select('_id').lean()
+    ]);
+    query.$or = [
+      { quoteNumber: rx },
+      ...(matchedLeads.length ? [{ leadId: { $in: matchedLeads.map(l => l._id) } }] : []),
+      ...(matchedCustomers.length ? [{ customerId: { $in: matchedCustomers.map(c => c._id) } }] : [])
+    ];
+  }
+
   const [total, quotes] = await Promise.all([
     Quotation.countDocuments(query),
     Quotation.find(query)
       .populate({
         path: 'leadId',
-        select: 'leadNumber title company branchId',
+        select: 'leadNumber name title company phone branchId',
         populate: { path: 'branchId', select: 'name code' }
       })
-      .populate('customerId', 'customerNumber companyName')
+      .populate('customerId', 'customerNumber name companyName contacts')
       .populate('branchId', 'name code')
       .populate('createdById', 'name email')
       .populate('approvedById', 'name email')
@@ -49,6 +68,21 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, pa
       const branchName = branchObj?.name || branchObj?.code || '—';
       const branchIdStr = branchObj?._id ? branchObj._id.toString() : (typeof q.branchId === 'string' ? q.branchId : (q.branchId ? q.branchId.toString() : null));
 
+      const leadObj = q.leadId && typeof q.leadId === 'object' && q.leadId._id
+        ? {
+            _id: q.leadId._id.toString(),
+            name: q.leadId.name || '',
+            company: q.leadId.company || '',
+            phone: q.leadId.phone || ''
+          }
+        : q.leadId;
+
+      const phoneVal =
+        q.leadId?.phone ||
+        q.customerId?.contacts?.find(c => c?.primary)?.mobile ||
+        q.customerId?.contacts?.[0]?.mobile ||
+        '';
+
       return {
         _id: q._id.toString(),
         quoteNumber: q.quoteNumber,
@@ -62,13 +96,15 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, pa
         branchId: branchIdStr,
         branchName: branchName,
         branch: branchName,
-        leadId: q.leadId?._id ? q.leadId._id.toString() : q.leadId,
+        leadId: leadObj,
+        leadName: q.leadId?.name || '',
+        phone: phoneVal,
         createdBy: q.createdById?.name || q.preparedBy || '—',
         createdById: q.createdById?._id || q.createdById,
         approvedBy: q.approvedBy || q.approvedById?.name || (q.status === 'Approved' ? 'Sales Manager' : '—'),
         approvedById: q.approvedById?._id || q.approvedById,
         approvalStatus: q.approvalStatus || (q.status === 'Approved' ? 'Approved' : (q.status === 'Draft' ? 'Draft' : 'Pending')),
-        company: q.customerId?.companyName || q.leadId?.company || '—',
+        company: q.leadId?.company || q.customerId?.companyName || q.customerId?.name || '',
         paymentTerms: q.paymentTerms || '',
         deliveryTimeline: q.deliveryTimeline || '',
         validityDays: q.validityDays != null ? q.validityDays : 30,
@@ -89,7 +125,8 @@ export const fetchQuotationById = async (id) => {
       .populate('leadId')
       .populate('customerId')
       .populate('branchId')
-      .populate('createdById', 'name email')
+      .populate('createdById', 'name email mobile')
+      .populate('approvedById', 'name email mobile')
       .lean();
   }
 
@@ -103,7 +140,8 @@ export const fetchQuotationById = async (id) => {
       .populate('leadId')
       .populate('customerId')
       .populate('branchId')
-      .populate('createdById', 'name email')
+      .populate('createdById', 'name email mobile')
+      .populate('approvedById', 'name email mobile')
       .lean();
   }
 
@@ -249,6 +287,10 @@ export const updateQuotationContent = async (id, data, user = null) => {
   if (data.paymentTerms !== undefined) quote.paymentTerms = data.paymentTerms;
   if (data.deliveryTimeline !== undefined) quote.deliveryTimeline = data.deliveryTimeline || '';
   if (data.validityDays !== undefined) quote.validityDays = Number(data.validityDays) || 30;
+  if (data.siteLoadCalculation !== undefined) quote.siteLoadCalculation = data.siteLoadCalculation || '';
+  if (data.loadPhase !== undefined) quote.loadPhase = data.loadPhase || '';
+  if (data.suggestedKva !== undefined) quote.suggestedKva = data.suggestedKva || '';
+  if (data.finalisedKva !== undefined) quote.finalisedKva = data.finalisedKva || '';
   quote.approvalStatus = quote.status === 'Pending Approval' ? 'Pending' : (quote.status === 'Approved' ? 'Approved' : (quote.status === 'Draft' ? 'Draft' : 'Pending'));
   quote.rejectionReason = ''; // Clear previous rejection reason upon revision
   quote.rejectedBy = null;
@@ -264,7 +306,6 @@ export const updateQuotationContent = async (id, data, user = null) => {
       lead.quotationStatus = quote.status;
       lead.quotationNumber = quote.quoteNumber;
       lead.quotationId = quote._id;
-      lead.quotationRejectionReason = null; // Clear rejection reason on lead
 
       const userName = user?.name || 'Sales Executive';
       await recordActivity({
@@ -286,21 +327,16 @@ export const updateQuotationContent = async (id, data, user = null) => {
 
   // If quotation is awaiting manager approval, notify Managers and Admins
   if (quote.status === 'Pending Approval' || quote.approvalStatus === 'Pending') {
-    try {
-      const linkedLead = quote.leadId ? await Lead.findById(quote.leadId).select('name company branchId') : null;
-      await sendNotification({
-        roles: ['admin', 'manager'],
-        branchId: quote.branchId || linkedLead?.branchId,
-        title: '📋 Quotation Awaiting Approval',
-        message: `Quotation ${quote.quoteNumber} for "${linkedLead?.name || linkedLead?.company || 'Client'}" requires manager approval (submitted by ${user?.name || 'Sales Rep'}).`,
-        type: 'quote_approval_needed',
-        entityId: quote._id.toString(),
-        entityType: 'quotation',
-        link: linkedLead ? `/leads/${linkedLead._id}` : `/quotations/${quote._id}`
-      });
-    } catch (e) {
-      console.warn('Pending approval notif error:', e.message);
-    }
+    const linkedLead = quote.leadId ? await Lead.findById(quote.leadId).select('name company branchId') : null;
+    await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
+      isManagerSubmitting: false,
+      branchId: quote.branchId || linkedLead?.branchId,
+      quoteId: quote._id.toString(),
+      quoteNumber: quote.quoteNumber,
+      leadId: linkedLead?._id?.toString(),
+      leadLabel: linkedLead?.name || linkedLead?.company || 'Client',
+      actorName: user?.name || 'Sales Rep'
+    });
   }
 
   const io = getIO();
@@ -388,11 +424,16 @@ export const createNewQuotation = async (data, creator) => {
     paymentTerms,
     deliveryTimeline,
     validityDays,
+    siteLoadCalculation: data.siteLoadCalculation || '',
+    loadPhase: data.loadPhase || '',
+    suggestedKva: data.suggestedKva || '',
+    finalisedKva: data.finalisedKva || '',
     status: data.status || 'Draft',
     approvalStatus: (data.status === 'Draft' || !data.status) ? 'Draft' : (data.approvalStatus || (data.status === 'Approved' ? 'Approved' : 'Pending')),
     items
   });
 
+  let syncedLead = null;
   if (quote.leadId) {
     try {
       const lead = await Lead.findById(quote.leadId);
@@ -402,10 +443,41 @@ export const createNewQuotation = async (data, creator) => {
         lead.quotationNumber = quote.quoteNumber;
         lead.quotationId = quote._id;
         await lead.save();
+        syncedLead = lead;
       }
     } catch (e) {
       console.warn('Lead sync on quote create note:', e.message);
     }
+  }
+
+  const io = getIO();
+  if (io) {
+    io.emit('quotation:updated', quote);
+    if (syncedLead) {
+      io.emit('lead:updated', syncedLead);
+    }
+    if (quote.status === 'Pending Approval' || quote.approvalStatus === 'Pending') {
+      io.emit('quotation:status_changed', {
+        quote,
+        action: 'pending_approval',
+        by: creator?.name || 'Sales Rep',
+        leadId: quote.leadId ? quote.leadId.toString() : null
+      });
+    }
+  }
+
+  if (quote.status === 'Pending Approval' || quote.approvalStatus === 'Pending') {
+    const submitterRole = (creator?.roleId?.name || creator?.role || '').toLowerCase();
+    const isManagerSubmitting = submitterRole.includes('manager');
+    await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
+      isManagerSubmitting,
+      branchId: quote.branchId || syncedLead?.branchId,
+      quoteId: quote._id.toString(),
+      quoteNumber: quote.quoteNumber,
+      leadId: syncedLead?._id?.toString() || (quote.leadId ? quote.leadId.toString() : undefined),
+      leadLabel: syncedLead?.name || syncedLead?.company || 'Client',
+      actorName: creator?.name || 'Sales Rep'
+    });
   }
 
   return {
@@ -484,12 +556,6 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
         lead.quotationStatus = status;
         if (status === 'Approved') {
           lead.stage = 'Negotiation';
-          lead.quotationApprovedAt = new Date();
-          lead.quotationApprovedBy = user?.name || 'Sales Manager';
-        } else if (status === 'Rejected') {
-          lead.quotationRejectedAt = new Date();
-          lead.quotationRejectedBy = user?.name || 'Sales Manager';
-          lead.quotationRejectionReason = reason || 'Changes requested';
         }
         await lead.save();
         return {
@@ -507,6 +573,10 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
 
   const userName = user?.name || 'Sales Manager';
   const userId = user?._id || user?.id || null;
+  const actorRoleStr = String(user?.roleId?.name || user?.roleName || user?.role || '').toLowerCase();
+  const isActorAdmin = actorRoleStr.includes('admin') || actorRoleStr.includes('owner');
+  const isActorManager = !isActorAdmin && actorRoleStr.includes('manager');
+  const targetRoles = isActorAdmin ? ['manager'] : (isActorManager ? ['admin'] : ['admin', 'manager']);
   const io = getIO();
 
   if (quote.status === 'Accepted' && status !== 'Accepted') {
@@ -554,9 +624,6 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
 
       if (status === 'Sent') {
         lead.stage = 'Negotiation'; // Automatically advance stage to Negotiation ONLY when sent to client
-        lead.quotationSentAt = new Date();
-        lead.quotationSentBy = userName;
-        lead.quotationRejectionReason = null;
 
         lead.stageHistory.unshift({
           stage: 'Negotiation',
@@ -577,30 +644,25 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
           io.emit('lead:updated', lead);
         }
 
-        // Notify Sales Executive that quotation is sent to client
-        try {
-          const targetExecutive = quote.createdById || lead.assignedToId;
-          if (targetExecutive) {
-            await sendNotification({
-              userId: targetExecutive,
-              title: '📤 Quotation Sent to Client',
-              message: `Quotation ${quote.quoteNumber} for "${lead.name || lead.company}" has been SENT to client by ${userName}. Deal is now in Negotiation!`,
-              type: 'quote_sent',
-              entityId: quote._id.toString(),
-              entityType: 'quotation',
-              link: `/leads/${lead._id}`
-            });
-          }
-        } catch (e) {
-          console.warn('Sent notif error:', e.message);
-        }
+        // Notify stakeholders excluding actor & actor's own admin/manager role
+        const recipientIds = Array.from(new Set(
+          [quote.createdById, lead.assignedToId, lead.createdById]
+            .filter(Boolean)
+            .map(idVal => String(idVal?._id || idVal))
+        ));
+        await notifyEvent(NOTIFICATION_TYPE.QUOTATION_SENT, {
+          roles: targetRoles,
+          recipients: recipientIds,
+          branchId: quote.branchId || lead.branchId,
+          excludeUserId: userId ? String(userId) : null,
+          quoteId: quote._id.toString(),
+          quoteNumber: quote.quoteNumber,
+          leadId: lead._id.toString(),
+          leadLabel: lead.name || lead.company,
+          actorName: userName
+        });
       } else if (status === 'Approved') {
         // Quotation approved internally; lead remains in Qualified until sent to client
-        lead.quotationApprovedAt = lead.quotationApprovedAt || new Date();
-        lead.quotationApprovedBy = lead.quotationApprovedBy || userName;
-        lead.quotationApprovedById = lead.quotationApprovedById || userId;
-        lead.quotationRejectionReason = null;
-
         await recordActivity({
           leadId: lead._id,
           type: 'QUOTATION',
@@ -613,28 +675,24 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
           io.emit('lead:updated', lead);
         }
 
-        // Notify Sales Executive that quotation is approved
-        try {
-          const targetExecutive = quote.createdById || lead.assignedToId;
-          if (targetExecutive) {
-            await sendNotification({
-              userId: targetExecutive,
-              title: '✅ Quotation Approved',
-              message: `Quotation ${quote.quoteNumber} for "${lead.name || lead.company}" has been APPROVED by ${userName}! You can now send it to the client.`,
-              type: 'quote_approved',
-              entityId: quote._id.toString(),
-              entityType: 'quotation',
-              link: `/leads/${lead._id}`
-            });
-          }
-        } catch (e) {
-          console.warn('Approve notif error:', e.message);
-        }
+        // Notify stakeholders excluding actor & actor's own admin/manager role
+        const recipientIds = Array.from(new Set(
+          [quote.createdById, lead.assignedToId, lead.createdById]
+            .filter(Boolean)
+            .map(idVal => String(idVal?._id || idVal))
+        ));
+        await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVED, {
+          roles: targetRoles,
+          recipients: recipientIds,
+          branchId: quote.branchId || lead.branchId,
+          excludeUserId: userId ? String(userId) : null,
+          quoteId: quote._id.toString(),
+          quoteNumber: quote.quoteNumber,
+          leadId: lead._id.toString(),
+          leadLabel: lead.name || lead.company,
+          actorName: userName
+        });
       } else if (status === 'Rejected') {
-        lead.quotationRejectedAt = new Date();
-        lead.quotationRejectedBy = userName;
-        lead.quotationRejectionReason = reason || 'Changes requested';
-
         await recordActivity({
           leadId: lead._id,
           type: 'QUOTATION',
@@ -647,23 +705,24 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
           io.emit('lead:updated', lead);
         }
 
-        // Notify Sales Executive that quotation is rejected with reason
-        try {
-          const targetExecutive = quote.createdById || lead.assignedToId;
-          if (targetExecutive) {
-            await sendNotification({
-              userId: targetExecutive,
-              title: '❌ Quotation Rejected',
-              message: `Quotation ${quote.quoteNumber} for "${lead.name || lead.company}" was REJECTED by ${userName}: ${reason || 'Changes requested'}.`,
-              type: 'quote_rejected',
-              entityId: quote._id.toString(),
-              entityType: 'quotation',
-              link: `/leads/${lead._id}`
-            });
-          }
-        } catch (e) {
-          console.warn('Reject notif error:', e.message);
-        }
+        // Notify stakeholders excluding actor & actor's own admin/manager role
+        const recipientIds = Array.from(new Set(
+          [quote.createdById, lead.assignedToId, lead.createdById]
+            .filter(Boolean)
+            .map(idVal => String(idVal?._id || idVal))
+        ));
+        await notifyEvent(NOTIFICATION_TYPE.QUOTATION_REJECTED, {
+          roles: targetRoles,
+          recipients: recipientIds,
+          branchId: quote.branchId || lead.branchId,
+          excludeUserId: userId ? String(userId) : null,
+          quoteId: quote._id.toString(),
+          quoteNumber: quote.quoteNumber,
+          leadId: lead._id.toString(),
+          leadLabel: lead.name || lead.company,
+          actorName: userName,
+          reason
+        });
       } else if (status === 'Pending Approval') {
         const submitterRole = (user?.roleId?.name || user?.role || '').toLowerCase();
         const isManagerSubmitting = submitterRole.includes('manager');
@@ -677,21 +736,22 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
           user
         });
 
-        // Notify Sales Manager (if executive) or Admin (if manager)
-        try {
-          await sendNotification({
-            roles: isManagerSubmitting ? ['admin'] : ['admin', 'manager'],
-            branchId: isManagerSubmitting ? null : lead.branchId,
-            title: `📋 Quotation Awaiting ${approvalTarget} Approval`,
-            message: `Quotation ${quote.quoteNumber} for "${lead.name || lead.company}" submitted for approval by ${userName} (requires ${approvalTarget} sign-off).`,
-            type: 'quote_approval_needed',
-            entityId: quote._id.toString(),
-            entityType: 'quotation',
-            link: `/leads/${lead._id}`
-          });
-        } catch (e) {
-          console.warn('Pending approval notif error:', e.message);
+        if (io) {
+          io.emit('lead:updated', lead);
         }
+
+        // Notify Sales Manager & Admin (excluding submitter & submitter's own admin/manager role)
+        await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
+          isManagerSubmitting,
+          roles: targetRoles,
+          branchId: quote.branchId || lead.branchId,
+          excludeUserId: userId ? String(userId) : null,
+          quoteId: quote._id.toString(),
+          quoteNumber: quote.quoteNumber,
+          leadId: lead._id.toString(),
+          leadLabel: lead.name || lead.company,
+          actorName: userName
+        });
       } else if (status === 'Accepted') {
         lead.stage = 'Won';
         lead.status = 'Converted';
@@ -787,21 +847,23 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
           io.emit('lead:updated', lead);
         }
 
-        // Notify Sales Manager and Admins that quotation accepted / deal won
-        try {
-          await sendNotification({
-            roles: ['admin', 'manager'],
-            branchId: lead.branchId,
-            title: '🎉 Deal Closed - WON!',
-            message: `Quotation ${quote.quoteNumber} for "${lead.name || lead.company}" accepted by client! Deal WON by ${userName}.`,
-            type: 'deal_won',
-            entityId: lead._id.toString(),
-            entityType: 'lead',
-            link: `/leads/${lead._id}`
-          });
-        } catch (e) {
-          console.warn('Won notif error:', e.message);
-        }
+        // Notify stakeholders (Admin, Manager, Executive) excluding actor & actor's own admin/manager role
+        const recipientIds = Array.from(new Set(
+          [quote.createdById, lead.assignedToId, lead.createdById]
+            .filter(Boolean)
+            .map(idVal => String(idVal?._id || idVal))
+        ));
+        await notifyEvent(NOTIFICATION_TYPE.QUOTATION_ACCEPTED, {
+          roles: targetRoles,
+          recipients: recipientIds,
+          branchId: lead.branchId,
+          excludeUserId: userId ? String(userId) : null,
+          leadId: lead._id.toString(),
+          quoteId: quote._id.toString(),
+          quoteNumber: quote.quoteNumber,
+          leadLabel: lead.name || lead.company,
+          actorName: userName
+        });
       } else {
         await recordActivity({
           leadId: lead._id,
@@ -814,6 +876,31 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
 
       await lead.save();
     }
+  } else if (quote.createdById && (!userId || String(quote.createdById) !== String(userId))) {
+    const standaloneEvent =
+      status === 'Approved'
+        ? NOTIFICATION_TYPE.QUOTATION_APPROVED
+        : status === 'Rejected'
+        ? NOTIFICATION_TYPE.QUOTATION_REJECTED
+        : status === 'Sent'
+        ? NOTIFICATION_TYPE.QUOTATION_SENT
+        : status === 'Accepted'
+        ? NOTIFICATION_TYPE.QUOTATION_ACCEPTED
+        : null;
+    if (standaloneEvent) {
+      await notifyEvent(standaloneEvent, {
+        roles: targetRoles,
+        recipients: [quote.createdById.toString()],
+        branchId: quote.branchId || null,
+        excludeUserId: userId ? String(userId) : null,
+        userId: quote.createdById.toString(),
+        quoteId: quote._id.toString(),
+        quoteNumber: quote.quoteNumber,
+        leadLabel: quote.quoteNumber || 'Quotation',
+        actorName: userName,
+        reason
+      });
+    }
   }
 
   if (io) {
@@ -821,10 +908,12 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
       quote,
       action: status.toLowerCase(),
       by: userName,
+      byUserId: userId ? String(userId) : null,
       reason,
       leadId: quote.leadId ? quote.leadId.toString() : null
     });
     io.emit('quotation:updated', quote);
+    console.log(`⚡ [Realtime][Quotation] quotation:status_changed emitted | quote=${quote.quoteNumber} status=${status} by=${userName}`);
 
     if (status === 'Accepted' && quote.leadId) {
       io.emit('lead:stage_changed', {
@@ -863,4 +952,32 @@ export const removeQuotation = async (id) => {
     throw error;
   }
   return { _id: id, message: 'Quotation deleted successfully' };
+};
+
+export const emailQuotationToClient = async (id, { to, subject, message } = {}, user = null) => {
+  const quote = await fetchQuotationById(id);
+  const recipient = String(to || quote.leadId?.email || quote.customerId?.email || '').trim();
+  if (!recipient) {
+    const error = new Error('Recipient email address is required');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const customerName = quote.customerId?.companyName || quote.leadId?.companyName || quote.leadId?.name || 'Client';
+  const result = await sendQuotationEmail({
+    toEmail: recipient,
+    subject,
+    message,
+    quoteNumber: quote.quoteNumber,
+    customerName,
+    grandTotal: quote.grandTotal,
+    items: quote.items || []
+  });
+
+  return {
+    sentTo: recipient,
+    quoteNumber: quote.quoteNumber,
+    simulated: Boolean(result?.simulated),
+    sentBy: user?.name || 'Sales Executive'
+  };
 };

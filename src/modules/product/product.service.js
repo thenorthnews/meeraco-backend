@@ -1,17 +1,72 @@
 import mongoose from 'mongoose';
 import { Product } from '../../models/index.js';
+import { OL_PRODUCTS } from '../../seeds/productsData.js';
 
-const INITIAL_CATALOGUE = [
-  { kind: 'Genset', name: 'MG 125 Industrial', kva: 125, engineMake: 'Cummins', alternatorMake: 'Stamford', fuel: 'Diesel', phase: 'Three', specs: 'CPCB IV+ compliant soundproof canopy', price: 685000, basePrice: 685000, gstPct: 18, active: true },
-  { kind: 'Genset', name: 'MG 250 Industrial', kva: 250, engineMake: 'Cummins', alternatorMake: 'Stamford', fuel: 'Diesel', phase: 'Three', specs: 'CPCB IV+ compliant soundproof canopy', price: 1140000, basePrice: 1140000, gstPct: 18, active: true },
-  { kind: 'Genset', name: 'MG 500 Prime', kva: 500, engineMake: 'Cummins', alternatorMake: 'Stamford', fuel: 'Diesel', phase: 'Three', specs: 'Continuous heavy duty prime power', price: 2320000, basePrice: 2320000, gstPct: 18, active: true },
-  { kind: 'Accessory', name: 'Automatic Transfer Switch (AMF)', kva: null, engineMake: '', alternatorMake: '', fuel: '', phase: 'Three', specs: 'Auto mains failure panel with digital controller', price: 42000, basePrice: 42000, gstPct: 18, active: true },
-  { kind: 'Accessory', name: 'External Fuel Tank 500L', kva: null, engineMake: '', alternatorMake: '', fuel: 'Diesel', phase: '', specs: 'Mild steel with fuel level gauge', price: 28000, basePrice: 28000, gstPct: 18, active: true },
-  { kind: 'Service charge', name: 'Standard Installation & Testing', kva: null, engineMake: '', alternatorMake: '', fuel: '', phase: '', specs: 'Civil foundation inspection, cabling, testing & commissioning', price: 18500, basePrice: 18500, gstPct: 18, active: true },
-  { kind: 'Service charge', name: 'Comprehensive AMC (1 Year)', kva: null, engineMake: '', alternatorMake: '', fuel: '', phase: '', specs: 'Quarterly servicing + breakdown maintenance', price: 35000, basePrice: 35000, gstPct: 18, active: true }
+const INITIAL_CATALOGUE = OL_PRODUCTS;
+
+const SPEC_KEYS = [
+  'powerRating',
+  'electricPowerKwe',
+  'ratedCurrentA',
+  'dgSizeMm',
+  'heightMm',
+  'dgWeightKg',
+  'fuelTankCapacityL',
+  'batteryCapacityAh',
+  'systemDcVoltageV',
+  'engineModel',
+  'engineRatedKwHp',
+  'aspiration',
+  'cylindersConfig',
+  'boreXStrokeMm',
+  'displacementL',
+  'compressionRatio',
+  'lubeOilCapacityL',
+  'coolantCapacityL',
+  'governingClass',
+  'governorUsed',
+  'oilChangePeriod',
+  'lubeOilSpec',
+  'generatorController'
 ];
 
-export const fetchProducts = async ({ kind, active, search, page = 1, limit = 10, sort = 'kva', dir = 1 } = {}) => {
+const pickSpecFields = (data = {}) => {
+  const out = {};
+  SPEC_KEYS.forEach(k => {
+    if (typeof data[k] !== 'undefined' && data[k] !== null) {
+      out[k] = String(data[k]).trim();
+    }
+  });
+  return out;
+};
+
+const formatProduct = (p) => {
+  if (!p) return null;
+  const specObj = {};
+  SPEC_KEYS.forEach(k => {
+    specObj[k] = p[k] || '';
+  });
+  return {
+    _id: p._id.toString(),
+    code: p.code || '',
+    kind: p.kind || 'Genset',
+    name: p.name,
+    kva: p.kva,
+    engineMake: p.engineMake || '',
+    alternatorMake: p.alternatorMake || '',
+    fuel: p.fuel || 'Diesel',
+    phase: p.phase || 'Three',
+    specs: p.specs || '',
+    price: typeof p.price === 'number' && p.price > 0 ? p.price : (p.basePrice || 0),
+    basePrice: p.basePrice || p.price || 0,
+    discountPct: typeof p.discountPct === 'number' ? p.discountPct : 10,
+    gstPct: typeof p.gstPct === 'number' ? p.gstPct : 18,
+    active: p.active !== false,
+    ...specObj
+  };
+};
+
+export const fetchProducts = async ({ kind, active, kvaRange, phase, search, page = 1, limit = 10, sort = 'kva', dir = 1 } = {}) => {
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.max(1, Number(limit) || 10);
   const skip = (pageNum - 1) * limitNum;
@@ -31,6 +86,20 @@ export const fetchProducts = async ({ kind, active, search, page = 1, limit = 10
 
   if (kind && kind !== 'all') {
     conditions.push({ kind });
+  }
+
+  if (phase && phase !== 'all') {
+    conditions.push({ phase: new RegExp(`^${phase.trim()}$`, 'i') });
+  }
+
+  if (kvaRange && kvaRange !== 'all') {
+    if (kvaRange === 'lte30') {
+      conditions.push({ kva: { $lte: 30, $gt: 0 } });
+    } else if (kvaRange === '35to100') {
+      conditions.push({ kva: { $gte: 35, $lte: 100 } });
+    } else if (kvaRange === 'gte125') {
+      conditions.push({ kva: { $gte: 125 } });
+    }
   }
 
   if (typeof active !== 'undefined' && active !== '' && active !== 'all' && active !== null) {
@@ -53,6 +122,8 @@ export const fetchProducts = async ({ kind, active, search, page = 1, limit = 10
         { name: { $regex: searchTerm, $options: 'i' } },
         { code: { $regex: searchTerm, $options: 'i' } },
         { engineMake: { $regex: searchTerm, $options: 'i' } },
+        { engineModel: { $regex: searchTerm, $options: 'i' } },
+        { generatorController: { $regex: searchTerm, $options: 'i' } },
         { alternatorMake: { $regex: searchTerm, $options: 'i' } },
         { specs: { $regex: searchTerm, $options: 'i' } }
       ]
@@ -78,22 +149,7 @@ export const fetchProducts = async ({ kind, active, search, page = 1, limit = 10
   ]);
 
   return {
-    products: products.map(p => ({
-      _id: p._id.toString(),
-      code: p.code || '',
-      kind: p.kind || 'Genset',
-      name: p.name,
-      kva: p.kva,
-      engineMake: p.engineMake || '',
-      alternatorMake: p.alternatorMake || '',
-      fuel: p.fuel || 'Diesel',
-      phase: p.phase || 'Three',
-      specs: p.specs || '',
-      price: typeof p.price === 'number' && p.price > 0 ? p.price : (p.basePrice || 0),
-      basePrice: p.basePrice || p.price || 0,
-      gstPct: typeof p.gstPct === 'number' ? p.gstPct : 18,
-      active: p.active !== false
-    })),
+    products: products.map(formatProduct),
     total,
     page: pageNum,
     limit: limitNum,
@@ -115,26 +171,11 @@ export const fetchProductById = async (id) => {
     throw error;
   }
 
-  return {
-    _id: product._id.toString(),
-    code: product.code || '',
-    kind: product.kind,
-    name: product.name,
-    kva: product.kva,
-    engineMake: product.engineMake || '',
-    alternatorMake: product.alternatorMake || '',
-    fuel: product.fuel || 'Diesel',
-    phase: product.phase || 'Three',
-    specs: product.specs || '',
-    price: product.price || product.basePrice || 0,
-    basePrice: product.basePrice || product.price || 0,
-    gstPct: product.gstPct || 18,
-    active: product.active !== false
-  };
+  return formatProduct(product);
 };
 
 export const createNewProduct = async (data) => {
-  const { code, kind, name, kva, engineMake, alternatorMake, fuel, phase, specs, price, basePrice, gstPct, active } = data;
+  const { code, kind, name, kva, engineMake, alternatorMake, fuel, phase, specs, price, basePrice, discountPct, gstPct, active } = data;
 
   let cleanCode = code ? code.trim().toUpperCase() : '';
   if (!cleanCode) {
@@ -156,33 +197,20 @@ export const createNewProduct = async (data) => {
     kind: kind || 'Genset',
     name: name.trim(),
     kva: kva ? Number(kva) : null,
-    engineMake: engineMake || '',
+    engineMake: engineMake || 'Leypower Meeraco',
     alternatorMake: alternatorMake || '',
     fuel: fuel || 'Diesel',
     phase: phase || 'Three',
     specs: specs || '',
     price: finalPrice,
     basePrice: finalPrice,
+    discountPct: typeof discountPct !== 'undefined' ? Number(discountPct) : 10,
     gstPct: typeof gstPct !== 'undefined' ? Number(gstPct) : 18,
-    active: active !== false
+    active: active !== false,
+    ...pickSpecFields(data)
   });
 
-  return {
-    _id: product._id.toString(),
-    code: product.code,
-    kind: product.kind,
-    name: product.name,
-    kva: product.kva,
-    engineMake: product.engineMake,
-    alternatorMake: product.alternatorMake,
-    fuel: product.fuel,
-    phase: product.phase,
-    specs: product.specs,
-    price: product.price,
-    basePrice: product.basePrice,
-    gstPct: product.gstPct,
-    active: product.active
-  };
+  return formatProduct(product);
 };
 
 export const updateExistingProduct = async (id, data) => {
@@ -223,27 +251,14 @@ export const updateExistingProduct = async (id, data) => {
     update.price = p;
     update.basePrice = p;
   }
+  if (typeof data.discountPct !== 'undefined') update.discountPct = Number(data.discountPct);
   if (typeof data.gstPct !== 'undefined') update.gstPct = Number(data.gstPct);
   if (typeof data.active !== 'undefined') update.active = Boolean(data.active);
+  Object.assign(update, pickSpecFields(data));
 
   const updated = await Product.findByIdAndUpdate(existing._id, { $set: update }, { new: true }).lean();
 
-  return {
-    _id: updated._id.toString(),
-    code: updated.code || '',
-    kind: updated.kind,
-    name: updated.name,
-    kva: updated.kva,
-    engineMake: updated.engineMake,
-    alternatorMake: updated.alternatorMake,
-    fuel: updated.fuel,
-    phase: updated.phase,
-    specs: updated.specs,
-    price: updated.price || updated.basePrice || 0,
-    basePrice: updated.basePrice || updated.price || 0,
-    gstPct: updated.gstPct,
-    active: updated.active !== false
-  };
+  return formatProduct(updated);
 };
 
 export const changeProductStatus = async (id, active) => {
@@ -314,6 +329,7 @@ export const bulkCreateProducts = async (items = []) => {
       specs: item.specs || '',
       price: finalPrice,
       basePrice: finalPrice,
+      discountPct: typeof item.discountPct !== 'undefined' ? Number(item.discountPct) : 10,
       gstPct: typeof item.gstPct !== 'undefined' ? Number(item.gstPct) : 18,
       active: item.active !== false
     };

@@ -40,7 +40,10 @@ export const verifyOtp = async (req, res) => {
   try {
     const mobile = req.body?.mobile;
     const otp = req.body?.otp;
-    const result = await authService.verifyPhoneOtp(mobile, otp);
+    const deviceToken = req.body?.deviceToken;
+    const deviceId = req.body?.deviceId;
+    const platform = req.body?.platform;
+    const result = await authService.verifyPhoneOtp(mobile, otp, { deviceToken, deviceId, platform });
     return ok(res, 'Login successful', result);
   } catch (error) {
     return handleAuthError(res, error, 'Failed to verify OTP');
@@ -67,6 +70,21 @@ export const login = async (req, res) => {
 };
 
 /**
+ * 🚪 Logout User (clears deviceToken & pending OTP)
+ */
+export const logout = async (req, res) => {
+  try {
+    const userId = req.user?.id || req.user?._id;
+    const deviceToken = req.body?.deviceToken || req.body?.token || null;
+    const deviceId = req.body?.deviceId || null;
+    const result = await authService.logoutUser(userId, deviceToken, deviceId);
+    return ok(res, 'Logged out successfully', result);
+  } catch (error) {
+    return handleAuthError(res, error, 'Failed to logout');
+  }
+};
+
+/**
  * 👤 Get Current User Profile (/auth/me)
  */
 export const getMe = async (req, res) => {
@@ -78,12 +96,53 @@ export const getMe = async (req, res) => {
   }
 };
 
+const saveAvatarBuffer = (userId, ext, buffer) => {
+  const cleanFilename = `avatar-${userId}-${Date.now()}.${ext}`;
+  const backendUploads = path.join(__dirname, '../../../public/uploads');
+  if (!fs.existsSync(backendUploads)) {
+    fs.mkdirSync(backendUploads, { recursive: true });
+  }
+  fs.writeFileSync(path.join(backendUploads, cleanFilename), buffer);
+
+  const frontendUploads = path.resolve(__dirname, '../../../../../Frontend/meeraco-frontend/public/uploads');
+  try {
+    if (!fs.existsSync(frontendUploads)) {
+      fs.mkdirSync(frontendUploads, { recursive: true });
+    }
+    fs.writeFileSync(path.join(frontendUploads, cleanFilename), buffer);
+  } catch (feErr) {
+    console.warn('Could not copy upload to frontend public folder:', feErr.message);
+  }
+
+  return `/uploads/${cleanFilename}`;
+};
+
 /**
- * ✏️ Update Profile Details
+ * ✏️ Update Profile Details (with optional multipart/base64 avatar in one API)
  */
 export const updateProfile = async (req, res) => {
   try {
-    const updated = await authService.updateProfile(req.user.id, req.body);
+    const userId = req.user?.id || req.user?._id || 'profile';
+    const payload = { ...(req.body || {}) };
+    const uploadedFile = req.file
+      || req.files?.avatar?.[0]
+      || req.files?.image?.[0]
+      || req.files?.file?.[0];
+
+    if (uploadedFile && uploadedFile.buffer) {
+      const origExt = path.extname(uploadedFile.originalname || '').replace('.', '').toLowerCase();
+      const mimeExt = (uploadedFile.mimetype || '').split('/')[1]?.replace('jpeg', 'jpg').replace('+xml', '') || '';
+      const ext = origExt || mimeExt || 'png';
+      payload.avatar = saveAvatarBuffer(userId, ext, uploadedFile.buffer);
+    } else if (typeof payload.avatar === 'string' && payload.avatar.startsWith('data:image/')) {
+      const match = payload.avatar.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+      if (match) {
+        const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
+        payload.avatar = saveAvatarBuffer(userId, ext, Buffer.from(match[2], 'base64'));
+      }
+    }
+
+    const updated = await authService.updateProfile(req.user.id, payload);
     return ok(res, 'Profile updated successfully', updated);
   } catch (error) {
     return handleAuthError(res, error, 'Failed to update profile');

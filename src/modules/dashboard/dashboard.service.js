@@ -1,5 +1,12 @@
 import mongoose from 'mongoose';
-import { Lead, Quotation, Branch, User, SuperAdmin, LeadActivity, FollowUp } from '../../models/index.js';
+import { Lead, Quotation, Branch, User, LeadActivity, FollowUp } from '../../models/index.js';
+import {
+  getIstDateBoundaries,
+  resolveUserScopeAccess,
+  buildFollowUpScopeFilter,
+  buildFollowUpDateCondition,
+  summarizeFollowUps
+} from '../followUp/followUp.helper.js';
 
 /**
  * Compute Period Date Range
@@ -65,7 +72,7 @@ export const fetchDashboardData = async ({ period = 'year', branchId, user }) =>
   }
 
   // Fetch leads and supporting records
-  const [rawLeads, rawBranches, rawUsers, superAdmins, rawQuotes, recentActivities] = await Promise.all([
+  const [rawLeads, rawBranches, rawUsers, rawQuotes, recentActivities] = await Promise.all([
     Lead.find(leadQuery)
       .populate('branchId', 'name code')
       .populate('assignedToId', 'name email mobile')
@@ -75,12 +82,11 @@ export const fetchDashboardData = async ({ period = 'year', branchId, user }) =>
       .lean(),
     Branch.find({ active: { $ne: false } }).select('name code active').lean(),
     User.find({ active: { $ne: false } }).select('name email mobile branchId roleId').lean(),
-    SuperAdmin.find().select('name email mobile').lean(),
     Quotation.find(branchObjectId ? { branchId: branchObjectId } : {}).sort({ createdAt: -1 }).lean(),
     LeadActivity.find().sort({ createdAt: -1 }).limit(20).lean()
   ]);
 
-  const defaultOwnerName = superAdmins[0]?.name?.replace(/sxsxsxdcdc/gi, '')?.replace(/\(Owner\)/gi, '')?.trim() || user?.name || 'Meera Rao';
+  const defaultOwnerName = user?.name || 'Meera Rao';
 
   // Format leads for frontend consistency
   const leads = rawLeads.map(l => {
@@ -380,12 +386,14 @@ export const getSummaryDateBoundaries = (range) => {
       const day = startOfToday.getDay();
       const diff = startOfToday.getDate() - day + (day === 0 ? -6 : 1);
       const startOfWeek = new Date(now.getFullYear(), now.getMonth(), diff, 0, 0, 0, 0);
-      return { start: startOfWeek, end: endOfToday };
+      const endOfWeek = new Date(startOfWeek.getFullYear(), startOfWeek.getMonth(), startOfWeek.getDate() + 6, 23, 59, 59, 999);
+      return { start: startOfWeek, end: endOfWeek };
     }
     case 'thisMonth':
     case 'month': {
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-      return { start: startOfMonth, end: endOfToday };
+      const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+      return { start: startOfMonth, end: endOfMonth };
     }
     case 'all':
     default:
@@ -396,14 +404,28 @@ export const getSummaryDateBoundaries = (range) => {
 /**
  * Fetch Dashboard Summary matching GET /dashboard/summary spec
  */
-export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branchId, user }) => {
+export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate, scope = 'me', branchId, user }) => {
   const roleCode = (user?.role?.code || user?.role?.name || user?.role || user?.roleName || '').toString().toLowerCase();
   const isAdmin = roleCode.includes('admin') || roleCode.includes('owner');
   const isManager = roleCode.includes('manager') || roleCode.includes('head');
 
-  // Enforce scope: scope=team is everyone's, for admins and managers only.
-  // If a sales executive requests team, fallback to me.
-  const effectiveScope = scope === 'team' && (isAdmin || isManager) ? 'team' : 'me';
+  const userRole = user?.roleId || {};
+  const fromList = Array.isArray(userRole.permissionsList) ? userRole.permissionsList : [];
+  const fromObj = (userRole.simplifiedPermissions && typeof userRole.simplifiedPermissions === 'object')
+    ? Object.keys(userRole.simplifiedPermissions).filter(k => Boolean(userRole.simplifiedPermissions[k]))
+    : [];
+  const hasExplicitConfig = Boolean(
+    userRole.simplifiedPermissions && typeof userRole.simplifiedPermissions === 'object' && Object.keys(userRole.simplifiedPermissions).length > 0
+  ) || fromList.length > 0;
+
+  const canViewOtherLeads = isAdmin || (
+    hasExplicitConfig
+      ? (fromList.includes('view_all_leads') || fromObj.includes('view_all_leads'))
+      : isManager
+  );
+
+  // Enforce scope: scope=team is allowed for Admin or any role with view_all_leads permission.
+  const effectiveScope = scope === 'team' && canViewOtherLeads ? 'team' : 'me';
 
   let branchObjectId = null;
   if (branchId && branchId !== 'All' && branchId !== 'all') {
@@ -427,7 +449,7 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     // team scope
     if (branchObjectId) {
       baseLeadQuery.branchId = branchObjectId;
-    } else if (isManager && !isAdmin && user?.branchId) {
+    } else if (!isAdmin && user?.branchId) {
       baseLeadQuery.branchId = user.branchId;
     }
   }
@@ -499,20 +521,15 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     quoteQuery.branchId = branchObjectId;
   }
 
-  // Follow-ups query setup
   const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  const istRange = getIstDateBoundaries(range, { startDate, endDate });
 
-  const followUpQuery = {};
-  if (effectiveScope === 'me' && currentUserId) {
-    followUpQuery.$or = [
-      { createdById: currentUserId },
-      { leadId: { $in: Array.from(scopedLeadIdSet).map(id => new mongoose.Types.ObjectId(id)) } }
-    ];
-  } else if (branchObjectId || (isManager && !isAdmin && user?.branchId)) {
-    followUpQuery.leadId = { $in: Array.from(scopedLeadIdSet).map(id => new mongoose.Types.ObjectId(id)) };
+  const followUpScopeConditions = await buildFollowUpScopeFilter({ user, scope, branchId });
+  const dateCond = buildFollowUpDateCondition(istRange);
+  if (dateCond) {
+    followUpScopeConditions.push(dateCond);
   }
+  const followUpQuery = followUpScopeConditions.length > 0 ? { $and: followUpScopeConditions } : {};
 
   // Fetch quotes and follow-ups in parallel with lean projection
   const [rawQuotes, rawFollowUps] = await Promise.all([
@@ -537,23 +554,7 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     .filter(q => ['sent', 'accepted', 'approved'].includes((q.status || '').toLowerCase()))
     .reduce((sum, q) => sum + (Number(q.grandTotal || q.subtotal) || 0), 0);
 
-  let followUpsToday = 0;
-  let followUpsOverdue = 0;
-  let followUpsDone = 0;
-
-  rawFollowUps.forEach(f => {
-    const isDone = f.status === 'Completed' || f.doneAt != null;
-    if (isDone) {
-      followUpsDone += 1;
-    } else {
-      const fDate = new Date(f.followUpAt);
-      if (fDate < startOfToday) {
-        followUpsOverdue += 1;
-      } else if (fDate <= endOfToday) {
-        followUpsToday += 1;
-      }
-    }
-  });
+  const followUpsSummary = summarizeFollowUps(rawFollowUps, now);
 
   // Funnel
   const funnelStages = ['New', 'Contacted', 'Qualified', 'Negotiation', 'Won'];
@@ -602,7 +603,8 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
       id: b._id.toString(),
       name: b.name,
       count: 0,
-      won: 0
+      won: 0,
+      revenue: 0
     });
   });
 
@@ -611,12 +613,13 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     const bid = b?._id?.toString() || (l.branchId ? l.branchId.toString() : 'unassigned');
     const bname = b?.name || 'Unassigned';
     if (!brMap.has(bid)) {
-      brMap.set(bid, { id: bid, name: bname, count: 0, won: 0 });
+      brMap.set(bid, { id: bid, name: bname, count: 0, won: 0, revenue: 0 });
     }
     const item = brMap.get(bid);
     item.count += 1;
     if (isWonStage(l.stage)) {
       item.won += 1;
+      item.revenue += (Number(l.estimatedValue || l.value) || 0);
     }
   });
   const byBranch = Array.from(brMap.values())
@@ -625,13 +628,16 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
       name: b.name,
       label: b.name,
       count: b.count,
-      won: b.won
+      won: b.won,
+      revenue: b.revenue
     }))
     .sort((a, b) => b.count - a.count);
 
-  // Monthly (Past 6 months)
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // Monthly (Past 12 months)
   const monthly = [];
-  for (let i = 5; i >= 0; i--) {
+  for (let i = 11; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const y = d.getFullYear();
     const m = d.getMonth();
@@ -642,15 +648,24 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
       return ld.getFullYear() === y && ld.getMonth() === m;
     });
 
+    const wonLeads = mLeads.filter(l => isWonStage(l.stage));
+    const lostCount = mLeads.filter(l => String(l.stage || '').toLowerCase() === 'lost').length;
+    const openCount = Math.max(0, mLeads.length - wonLeads.length - lostCount);
+    const wonValue = wonLeads.reduce((s, l) => s + (Number(l.estimatedValue || l.value) || 0), 0);
+
     monthly.push({
       month: monthKey,
+      label: months[m],
       leads: mLeads.length,
-      won: mLeads.filter(l => isWonStage(l.stage)).length
+      total: mLeads.length,
+      won: wonLeads.length,
+      lost: lostCount,
+      open: openCount,
+      wonValue
     });
   }
 
   // Attention: overdueFollowUps, uncontactedLeads, pendingApprovals
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const formatDateSub = (d) => {
     if (!d) return '';
     const dt = new Date(d);
@@ -658,7 +673,7 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
   };
 
   const overdueFollowUps = rawFollowUps
-    .filter(f => f.status !== 'Completed' && !f.doneAt && new Date(f.followUpAt) < startOfToday)
+    .filter(f => !['completed', 'done'].includes(String(f.status || '').toLowerCase()) && !f.doneAt && new Date(f.followUpAt) < now)
     .slice(0, 10)
     .map(f => {
       const leadName = f.leadId?.name || f.title || 'Untitled';
@@ -691,15 +706,24 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
       subtitle: `by ${q.createdById?.name || 'Meera Rao'}`
     }));
 
-  // Latest 5 quotes with only essential keys
-  const quotes = rawQuotes.slice(0, 5).map(q => ({
-    _id: q._id.toString(),
-    quoteNumber: q.quoteNumber,
-    leadId: q.leadId?.toString() || null,
-    status: q.status || 'Draft',
-    grandTotal: Number(q.grandTotal || q.subtotal) || 0,
-    createdAt: q.createdAt
-  }));
+  // Latest 5 quotes with essential keys + lead name/company
+  const leadLookup = new Map(allScopedLeads.map(l => [l._id.toString(), l]));
+  const quotes = rawQuotes.slice(0, 5).map(q => {
+    const qLeadId = q.leadId?._id?.toString() || q.leadId?.toString() || null;
+    const matchedLead = (q.leadId && typeof q.leadId === 'object' && q.leadId.name)
+      ? q.leadId
+      : (qLeadId ? leadLookup.get(qLeadId) : null);
+    return {
+      _id: q._id.toString(),
+      quoteNumber: q.quoteNumber,
+      leadId: qLeadId,
+      leadName: matchedLead?.name || '',
+      company: matchedLead?.company || matchedLead?.name || '',
+      status: q.status || 'Draft',
+      grandTotal: Number(q.grandTotal || q.subtotal) || 0,
+      createdAt: q.createdAt
+    };
+  });
 
   return {
     openLeads,
@@ -716,11 +740,7 @@ export const fetchDashboardSummary = async ({ range = 'all', scope = 'me', branc
     quotesReadyToSend,
     quotesPendingApproval,
     uncontacted,
-    followUps: {
-      today: followUpsToday,
-      overdue: followUpsOverdue,
-      done: followUpsDone
-    },
+    followUps: followUpsSummary,
     funnel,
     bySource,
     bySalesperson,

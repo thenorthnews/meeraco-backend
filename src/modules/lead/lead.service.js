@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
-import { Lead, User, Branch, Customer, LeadActivity, SuperAdmin, Quotation, Product, FollowUp } from '../../models/index.js';
+import { Lead, User, Branch, Customer, LeadActivity, Quotation, Product, FollowUp } from '../../models/index.js';
 import logger from '../../helpers/logger.js';
 import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/socket.js';
-import { sendNotification, createNotification, notifyManagersAndAdmins } from '../notification/notification.service.js';
+import { notifyEvent, NOTIFICATION_TYPE } from '../notification/notification.service.js';
 import { generateCustomerNumber } from '../customer/customer.service.js';
 
 const toValidObjectId = id => {
@@ -46,6 +46,24 @@ export const formatLeadResponse = (l, extra = {}) => {
     : (l.productId ? l.productId.toString() : null);
   const effectiveProductId = extra.productId !== undefined ? extra.productId : rawProductId;
 
+  const qObj = l.quotationId && typeof l.quotationId === 'object' && l.quotationId._id ? l.quotationId : null;
+  const qIdStr = qObj ? qObj._id.toString() : (l.quotationId ? (l.quotationId._id || l.quotationId).toString() : null);
+
+  const quotationStatus = extra.quotationStatus !== undefined
+    ? extra.quotationStatus
+    : (qObj?.status || l.quotationStatus || 'None');
+
+  const quotationNumber = extra.quotationNumber !== undefined
+    ? extra.quotationNumber
+    : (qObj?.quoteNumber || l.quotationNumber || null);
+
+  const quotationApprovedAt = qObj?.approvedAt ? new Date(qObj.approvedAt).toISOString() : (l.quotationApprovedAt ? new Date(l.quotationApprovedAt).toISOString() : null);
+  const quotationApprovedBy = qObj?.approvedBy || l.quotationApprovedBy || null;
+  const quotationApprovedById = qObj?.approvedById ? (qObj.approvedById._id || qObj.approvedById).toString() : (l.quotationApprovedById ? (l.quotationApprovedById._id || l.quotationApprovedById).toString() : null);
+  const quotationRejectedAt = qObj?.rejectedAt ? new Date(qObj.rejectedAt).toISOString() : (l.quotationRejectedAt ? new Date(l.quotationRejectedAt).toISOString() : null);
+  const quotationRejectedBy = qObj?.rejectedBy || l.quotationRejectedBy || null;
+  const quotationRejectionReason = qObj?.rejectionReason || l.quotationRejectionReason || null;
+
   return {
     _id: id,
     leadNumber: l.leadNumber || '',
@@ -77,15 +95,18 @@ export const formatLeadResponse = (l, extra = {}) => {
     branchId,
     branch,
     lossReason: l.lossReason || null,
+    contactedReason: l.contactedReason || null,
     customerId: l.customerId ? (l.customerId._id || l.customerId).toString() : null,
-    quotationStatus: l.quotationStatus || 'None',
-    quotationNumber: l.quotationNumber || null,
-    quotationId: l.quotationId ? l.quotationId.toString() : null,
-    quotationApprovedAt: l.quotationApprovedAt || null,
-    quotationApprovedBy: l.quotationApprovedBy || null,
-    quotationRejectedAt: l.quotationRejectedAt || null,
-    quotationRejectedBy: l.quotationRejectedBy || null,
-    quotationRejectionReason: l.quotationRejectionReason || null,
+    quotationStatus,
+    quotationNumber,
+    quotationId: qIdStr,
+    quotationApprovedAt,
+    quotationApprovedBy,
+    quotationApprovedById,
+    quotationRejectedAt,
+    quotationRejectedBy,
+    quotationRejectionReason,
+    stageHistory: Array.isArray(l.stageHistory) ? l.stageHistory : [],
     createdAt: l.createdAt,
     updatedAt: l.updatedAt,
     ...extra
@@ -339,7 +360,7 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
     }
   }
 
-  const [total, rawItems, allUsers, superAdmin] = await Promise.all([
+  const [total, rawItems, allUsers] = await Promise.all([
     LeadActivity.countDocuments(query),
     LeadActivity.find(query)
       .populate('performedById', 'name email mobile')
@@ -347,17 +368,13 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
       .skip(skip)
       .limit(limitNum)
       .lean(),
-    User.find({}).select('_id name email').lean(),
-    SuperAdmin.findOne({}).select('_id name').lean()
+    User.find({}).select('_id name email').lean()
   ]);
 
   const userMapByName = new Map();
   allUsers.forEach(u => {
     if (u.name) userMapByName.set(u.name.trim().toLowerCase(), u._id.toString());
   });
-  if (superAdmin?.name) {
-    userMapByName.set(superAdmin.name.trim().toLowerCase(), superAdmin._id.toString());
-  }
 
   const items = rawItems.map(a => {
     let cleanNotes = (a.followNotes || '').trim();
@@ -415,12 +432,21 @@ export const generateLeadNumber = async () => {
   return `L-${String(count + 1).padStart(4, '0')}`;
 };
 
-export const fetchLeads = async ({ stage, status, source, priority, branchId, date, search, page = 1, limit = 10, user }) => {
+export const fetchLeads = async ({ stage, status, source, priority, branchId, customerId, date, search, scope, page = 1, limit = 10, user }) => {
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.max(1, Number(limit) || 10);
   const skip = (pageNum - 1) * limitNum;
 
   const baseQuery = {};
+
+  // Customer filter
+  if (customerId) {
+    if (mongoose.Types.ObjectId.isValid(customerId)) {
+      baseQuery.customerId = new mongoose.Types.ObjectId(customerId);
+    } else {
+      baseQuery.customerId = customerId;
+    }
+  }
 
   // Source filter
   if (source && source !== 'All sources' && source !== 'All') {
@@ -557,6 +583,20 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
     }
   }
 
+  if (user && String(scope || '').trim().toLowerCase() === 'my') {
+    const currentUserId = user._id || user.id;
+    const userObjId = mongoose.Types.ObjectId.isValid(currentUserId)
+      ? new mongoose.Types.ObjectId(currentUserId)
+      : currentUserId;
+    andClauses.push({
+      $or: [
+        { assignedToId: userObjId },
+        { createdById: userObjId },
+        { ownerId: userObjId }
+      ]
+    });
+  }
+
   if (andClauses.length > 0) {
     baseQuery.$and = andClauses;
   }
@@ -646,33 +686,26 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
     }
   }
 
-  const [total, rawLeads, superAdmins, allBranchesList, allProductsList] = await Promise.all([
+  const [total, rawLeads, allBranchesList, allProductsList] = await Promise.all([
     Lead.countDocuments(query),
     Lead.find(query)
-      .select('-activity -stageHistory')
+      .select('-activity')
       .populate('productId', 'name kva code price basePrice engineMake alternatorMake')
       .populate('assignedToId', 'name email mobile branchId')
       .populate('assignedById', 'name email mobile branchId')
       .populate('createdById', 'name email mobile branchId')
       .populate('branchId', 'name code districts states')
+      .populate('customerId', 'name companyName customerNumber')
+      .populate('quotationId')
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limitNum)
       .lean(),
-    SuperAdmin.find().select('name email mobile').lean(),
     Branch.find().select('name code districts states').lean(),
     Product.find().select('_id name kva code price basePrice').lean()
   ]);
 
-  const superAdminMap = new Map();
-  superAdmins.forEach(sa => {
-    const id = sa._id.toString();
-    const cleanSaName = sa.name ? sa.name.replace(/sxsxsxdcdc/gi, '').replace(/\(Owner\)/gi, '').trim() || 'Meera Rao' : 'Meera Rao';
-    superAdminMap.set(id, cleanSaName);
-    superAdminMap.set('super_admin', cleanSaName);
-    superAdminMap.set('U0', cleanSaName);
-  });
-  const defaultOwnerName = superAdmins[0]?.name?.replace(/sxsxsxdcdc/gi, '')?.replace(/\(Owner\)/gi, '')?.trim() || user?.name || 'Meera Rao';
+  const defaultOwnerName = user?.name || 'Meera Rao';
 
   const productKvaMap = new Map();
   allProductsList.forEach(p => {
@@ -682,19 +715,9 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
   });
   const fallbackProductId = allProductsList[0]?._id?.toString() || null;
 
-  // Backfill existing leads with null assignedToId to SuperAdmin
-  if (superAdmins[0]?._id) {
-    Lead.updateMany(
-      { $or: [{ assignedToId: null }, { assignedToId: { $exists: false } }] },
-      { $set: { assignedToId: superAdmins[0]._id } }
-    ).catch(() => {});
-  }
-
   const leads = rawLeads.map(l => {
-    const aToId = l.assignedToId?._id ? l.assignedToId._id.toString() : (l.assignedToId ? l.assignedToId.toString() : null);
-    const resolvedAssignedTo = l.assignedToId?.name || (aToId ? superAdminMap.get(aToId) : null) || defaultOwnerName;
-    const aById = l.assignedById?._id ? l.assignedById._id.toString() : (l.assignedById ? l.assignedById.toString() : null);
-    const resolvedAssignedBy = l.assignedById?.name || (aById ? superAdminMap.get(aById) : null) || l.createdById?.name || defaultOwnerName;
+    const resolvedAssignedTo = l.assignedToId?.name || defaultOwnerName;
+    const resolvedAssignedBy = l.assignedById?.name || l.createdById?.name || defaultOwnerName;
 
     const { branchId: resolvedBranchId, branch: resolvedBranchName } = resolveBranchInfo(l, allBranchesList);
 
@@ -716,11 +739,19 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, da
       Lead.updateOne({ _id: l._id }, { $set: { productId: resolvedProductId } }).catch(() => {});
     }
 
+    const resolvedAssignedToId = l.assignedToId?._id
+      ? l.assignedToId._id.toString()
+      : (l.assignedToId ? l.assignedToId.toString() : null);
+
+    const resolvedAssignedById = l.assignedById?._id
+      ? l.assignedById._id.toString()
+      : (l.assignedById ? l.assignedById.toString() : null);
+
     return formatLeadResponse(l, {
       productId: resolvedProductId,
-      assignedToId: aToId,
+      assignedToId: resolvedAssignedToId,
       assignedTo: resolvedAssignedTo,
-      assignedById: aById,
+      assignedById: resolvedAssignedById,
       assignedBy: resolvedAssignedBy,
       branchId: resolvedBranchId,
       branch: resolvedBranchName
@@ -744,6 +775,8 @@ export const fetchLeadById = async (id, user) => {
     .populate('assignedById', 'name email mobile')
     .populate('createdById', 'name email mobile')
     .populate('branchId', 'name code')
+    .populate('customerId', 'name companyName customerNumber')
+    .populate('quotationId')
     .lean();
 
   if (!lead) {
@@ -764,8 +797,7 @@ export const fetchLeadById = async (id, user) => {
     }
   }
 
-  const sa = await SuperAdmin.findOne().select('name').lean();
-  const defaultOwner = sa?.name ? sa.name.replace(/sxsxsxdcdc/gi, '').replace(/\(Owner\)/gi, '').trim() || 'Meera Rao' : 'Meera Rao';
+  const defaultOwner = user?.name || 'Meera Rao';
 
   return formatLeadResponse(lead, {
     productId: resolvedProductId,
@@ -779,7 +811,7 @@ export const createNewLead = async (data, user) => {
   const leadNumber = await generateLeadNumber();
   let userId = toValidObjectId(data.createdById) || toValidObjectId(user?._id || user?.id);
   if (!userId) {
-    const adminUser = await SuperAdmin.findOne() || await User.findOne();
+    const adminUser = await User.findOne({ email: 'owner@meeraco.demo' }) || await User.findOne();
     if (adminUser) userId = adminUser._id;
   }
   const userName = data.createdByName || data.createdBy || user?.name || 'User';
@@ -885,6 +917,7 @@ export const createNewLead = async (data, user) => {
     assignedToId,
     assignedById,
     createdById: userId,
+    customerId: toValidObjectId(data.customerId) || null,
     notes: initialNotes,
     stageHistory: initialStageHistory,
     activity: initialActivities
@@ -899,38 +932,34 @@ export const createNewLead = async (data, user) => {
     user
   });
 
-  // Notify assigned sales executive and managers
-  try {
-    if (assignedToId) {
-      await sendNotification({
-        userId: assignedToId,
-        title: '🎯 New Lead Assigned',
-        message: `Lead "${contactName}" (${lead.company || lead.source || 'Direct'}) has been assigned to you by ${assignedByName}.`,
-        type: 'lead_assigned',
-        entityId: lead._id.toString(),
-        entityType: 'lead',
-        link: `/leads/${lead._id}`
-      });
-    }
-
-    await sendNotification({
-      roles: ['admin', 'manager'],
-      branchId: lead.branchId,
-      excludeUserId: user?._id || user?.id,
-      title: '🆕 New Lead Created',
-      message: `Lead "${contactName}" (${lead.company || lead.source || 'Direct'}) created by ${assignedByName} and assigned to ${assignedToName}.`,
-      type: 'general',
-      entityId: lead._id.toString(),
-      entityType: 'lead',
-      link: `/leads/${lead._id}`
+  // Notify assigned sales executive and managers (only if assigned to someone else)
+  const creatorId = (user?._id || user?.id)?.toString();
+  const targetAssigneeId = assignedToId ? assignedToId.toString() : null;
+  if (targetAssigneeId && targetAssigneeId !== creatorId) {
+    await notifyEvent(NOTIFICATION_TYPE.LEAD_ASSIGNED, {
+      userId: targetAssigneeId,
+      leadId: lead._id.toString(),
+      leadLabel: contactName,
+      sourceOrCompany: lead.company || lead.source || 'Direct',
+      actorName: assignedByName
     });
-  } catch (err) {
-    logger.warn('Failed to send lead creation notification:', err.message);
   }
+  await notifyEvent(NOTIFICATION_TYPE.NEW_LEAD_CREATED, {
+    branchId: lead.branchId,
+    excludeUserIds: [creatorId, targetAssigneeId].filter(Boolean),
+    leadId: lead._id.toString(),
+    leadLabel: contactName,
+    sourceOrCompany: lead.company || lead.source || 'Direct',
+    actorName: assignedByName,
+    assignedToName
+  });
 
   const io = getIO();
   if (io) {
     io.emit('lead:created', lead);
+    console.log(`⚡ [Realtime][Lead] lead:created emitted | leadId=${lead._id} assignedTo=${targetAssigneeId || 'none'} by=${assignedByName}`);
+  } else {
+    console.warn(`⚠️ [Realtime][Lead] getIO() is null on lead:created | leadId=${lead._id}`);
   }
 
   await lead.populate('productId', 'name kva code price basePrice engineMake alternatorMake');
@@ -1118,7 +1147,7 @@ export const updateLeadDetails = async (id, data, user) => {
   return formatLeadResponse(lead);
 };
 
-export const updateStage = async (id, { stage, status, lossReason, notes }, user) => {
+export const updateStage = async (id, { stage, status, lossReason, reason, notes }, user) => {
   const lead = await Lead.findById(id);
   if (!lead) {
     const error = new Error('Lead not found');
@@ -1130,6 +1159,9 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
   const userName = user?.name || 'User';
   const userId = toValidObjectId(user?._id || user?.id);
   const oldStage = lead.stage;
+  const stageReasonText = (typeof notes === 'string' && notes.trim())
+    ? notes.trim()
+    : ((typeof reason === 'string' && reason.trim()) ? reason.trim() : '');
 
   // Bug Fix: If stage has NOT changed, do NOT record duplicate stage history or stage change activity!
   const isStageSame = Boolean(
@@ -1138,10 +1170,10 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
   );
 
   if (isStageSame) {
-    if (typeof notes === 'string' && notes.trim()) {
+    if (stageReasonText) {
       if (!Array.isArray(lead.notes)) lead.notes = [];
       lead.notes.unshift({
-        text: notes.trim(),
+        text: stageReasonText,
         by: userName,
         userId,
         at: new Date()
@@ -1150,7 +1182,7 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
         leadId: lead._id,
         type: 'NOTE_ADDED',
         title: 'Note Added',
-        description: notes.trim(),
+        description: stageReasonText,
         user
       });
       await lead.save();
@@ -1159,8 +1191,6 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
     return formatLeadResponse(lead);
   }
 
-  // Enforce Quotation Approval Workflow:
-  // Negotiation stage requires Quotation to be Approved by Sales Manager or Admin
   const userRole = (user?.role || user?.roleName || '').toLowerCase();
   const isManagerOrAdmin = userRole.includes('admin') || userRole.includes('manager') || userRole.includes('owner');
 
@@ -1175,20 +1205,34 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
       throw error;
     }
   } else if (targetStage === 'Won') {
-    const approvedQuote = await Quotation.findOne({
+    const acceptedQuote = await Quotation.findOne({
       leadId: lead._id,
-      status: { $in: ['Approved', 'Sent', 'Accepted'] }
+      status: 'Accepted'
     });
-    if (!approvedQuote) {
-      const error = new Error('Cannot mark deal as Won without an Approved Quotation from Sales Manager / Admin.');
+    if (!acceptedQuote && lead.quotationStatus !== 'Accepted') {
+      const error = new Error('Please accept the quotation first before marking this deal as Won.');
       error.statusCode = 400;
       throw error;
     }
   }
 
   lead.stage = targetStage;
+  if (stageReasonText) {
+    if (!Array.isArray(lead.notes)) lead.notes = [];
+    if (lead.notes[0]?.text !== stageReasonText) {
+      lead.notes.unshift({
+        text: stageReasonText,
+        by: userName,
+        userId,
+        at: new Date()
+      });
+    }
+  }
+  if (targetStage === 'Contacted' && stageReasonText) {
+    lead.contactedReason = stageReasonText;
+  }
   if (targetStage === 'Lost' || targetStage === 'Non Qualified' || targetStage === 'Not Qualified') {
-    lead.lossReason = lossReason || null;
+    lead.lossReason = lossReason || stageReasonText || null;
     lead.status = 'Closed';
     if (lead.customerId) {
       try {
@@ -1332,71 +1376,42 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
     at: new Date()
   });
 
-  // Write to separate LeadActivity collection/table
+  // Write to separate LeadActivity collection/table (include stage reason directly in stage change activity)
+  const stageActivityReason = (lossReason || stageReasonText || '').trim();
   await recordActivity({
     leadId: lead._id,
     type: 'STAGE_CHANGE',
     title: `Status Changed to ${targetStage}`,
-    description: `Status moved from ${oldStage} → ${targetStage}${lossReason ? ` (${lossReason})` : ''}`,
+    description: `Status moved from ${oldStage} → ${targetStage}${stageActivityReason ? ` — Comment: ${stageActivityReason}` : ''}`,
     user
   });
 
-  if (typeof notes === 'string' && notes.trim()) {
-    lead.notes.unshift({
-      text: notes.trim(),
-      by: userName,
-      userId,
-      at: new Date()
-    });
-    await recordActivity({
-      leadId: lead._id,
-      type: 'NOTE_ADDED',
-      title: 'Note Added',
-      description: notes.trim(),
-      user
-    });
-  }
-
   await lead.save();
 
-  // Notify team/managers of stage progress
-  try {
-    if (targetStage === 'Won') {
-      await sendNotification({
-        roles: ['admin', 'manager'],
-        branchId: lead.branchId,
-        title: '🎉 Deal Closed - WON!',
-        message: `Deal for "${lead.name || lead.company}" has been closed as WON by ${userName}!`,
-        type: 'deal_won',
-        entityId: lead._id.toString(),
-        entityType: 'lead',
-        link: `/leads/${lead._id}`
-      });
-    } else if (targetStage === 'Lost') {
-      await sendNotification({
-        roles: ['admin', 'manager'],
-        branchId: lead.branchId,
-        title: '⚠️ Deal Marked as Lost',
-        message: `Lead "${lead.name || lead.company}" was marked as LOST by ${userName}${lossReason ? `: ${lossReason}` : ''}.`,
-        type: 'deal_lost',
-        entityId: lead._id.toString(),
-        entityType: 'lead',
-        link: `/leads/${lead._id}`
-      });
-    } else if (targetStage === 'Qualified' || stage === 'Qualified') {
-      await sendNotification({
-        roles: ['admin', 'manager'],
-        branchId: lead.branchId,
-        title: '🎯 Lead Qualified',
-        message: `Lead "${lead.name || lead.company}" marked as QUALIFIED by ${userName}. Ready for quotation.`,
-        type: 'general',
-        entityId: lead._id.toString(),
-        entityType: 'lead',
-        link: `/leads/${lead._id}`
-      });
-    }
-  } catch (err) {
-    logger.warn('Failed to send stage change notification:', err.message);
+  // Notify team/managers/assignee of stage progress (exclude actor & actor's own admin/manager role)
+  const actorId = (user?._id || user?.id)?.toString();
+  const actorRoleStr = String(user?.roleId?.name || user?.roleName || user?.role || '').toLowerCase();
+  const isActorAdmin = actorRoleStr.includes('admin') || actorRoleStr.includes('owner');
+  const isActorManager = !isActorAdmin && actorRoleStr.includes('manager');
+  const targetRoles = isActorAdmin ? ['manager'] : (isActorManager ? ['admin'] : ['admin', 'manager']);
+  const stageForNotif = targetStage || stage || '';
+  if (stageForNotif) {
+    const stageRecipients = Array.from(new Set(
+      [lead.assignedToId, lead.createdById]
+        .filter(Boolean)
+        .map(idVal => String(idVal?._id || idVal))
+    ));
+    await notifyEvent(NOTIFICATION_TYPE.LEAD_STAGE_CHANGED, {
+      stage: stageForNotif,
+      roles: targetRoles,
+      branchId: lead.branchId,
+      recipients: stageRecipients,
+      excludeUserId: actorId,
+      leadId: lead._id.toString(),
+      leadLabel: lead.name || lead.company,
+      actorName: userName,
+      reason: lossReason
+    });
   }
 
   try {
@@ -1410,6 +1425,9 @@ export const updateStage = async (id, { stage, status, lossReason, notes }, user
         by: userName
       });
       io.emit('lead:updated', lead);
+      console.log(`⚡ [Realtime][Lead] lead:stage_changed emitted | leadId=${lead._id} stage=${lead.stage} by=${userName}`);
+    } else {
+      console.warn(`⚠️ [Realtime][Lead] getIO() is null on lead:stage_changed | leadId=${lead._id}`);
     }
   } catch (err) {
     logger.warn('Failed to emit lead:stage_changed socket event:', err.message);
@@ -1458,30 +1476,24 @@ export const reassign = async (id, { assignedToId, assignedTo, reason }, user) =
   await lead.save();
 
   // Notify newly assigned user and previous assignee
-  try {
-    await sendNotification({
-      userId: targetId,
-      title: '🔄 Lead Reassigned to You',
-      message: `Lead "${lead.name}" (${lead.company || ''}) has been reassigned to you by ${userName}${reason ? `. Reason: ${reason}` : ''}.`,
-      type: 'lead_assigned',
-      entityId: lead._id.toString(),
-      entityType: 'lead',
-      link: `/leads/${lead._id}`
-    });
+  await notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_NEW, {
+    userId: targetId,
+    leadId: lead._id.toString(),
+    leadLabel: lead.name,
+    company: lead.company || '',
+    actorName: userName,
+    reason
+  });
 
-    if (oldAssignedToId && oldAssignedToId !== targetId.toString() && oldAssignedToId !== (userId ? userId.toString() : '')) {
-      await sendNotification({
-        userId: oldAssignedToId,
-        title: 'ℹ️ Lead Reassigned',
-        message: `Lead "${lead.name}" (${lead.company || ''}) previously assigned to you has been reassigned to ${targetUser?.name || 'another team member'} by ${userName}.`,
-        type: 'lead_reassigned',
-        entityId: lead._id.toString(),
-        entityType: 'lead',
-        link: `/leads/${lead._id}`
-      });
-    }
-  } catch (err) {
-    logger.warn('Failed to send reassignment notification:', err.message);
+  if (oldAssignedToId && oldAssignedToId !== targetId.toString() && oldAssignedToId !== (userId ? userId.toString() : '')) {
+    await notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_OLD, {
+      userId: oldAssignedToId,
+      leadId: lead._id.toString(),
+      leadLabel: lead.name,
+      company: lead.company || '',
+      newAssigneeName: targetUser?.name || 'another team member',
+      actorName: userName
+    });
   }
 
   try {
@@ -1561,14 +1573,12 @@ export const submitPublicEnquiry = async (data) => {
     });
 
     if (existingLead.assignedToId) {
-      await sendNotification({
+      await notifyEvent(NOTIFICATION_TYPE.REPEAT_WEBSITE_ENQUIRY, {
         userId: existingLead.assignedToId,
-        title: '🔔 Repeat Enquiry from Existing Lead',
-        message: `Lead "${existingLead.name}" (${cleanPhone}) submitted a new website enquiry for ${kva ? `${kva} kVA Genset` : 'Genset'}.`,
-        type: 'general',
-        entityId: existingLead._id.toString(),
-        entityType: 'lead',
-        link: `/leads/${existingLead._id}`
+        leadId: existingLead._id.toString(),
+        leadLabel: existingLead.name,
+        phone: cleanPhone,
+        kva
       });
     }
 
@@ -1622,7 +1632,7 @@ export const submitPublicEnquiry = async (data) => {
   }
 
   if (!assignedToId) {
-    const adminUser = await SuperAdmin.findOne().select('_id') || await User.findOne().select('_id');
+    const adminUser = await User.findOne({ email: 'owner@meeraco.demo' }).select('_id') || await User.findOne().select('_id');
     if (adminUser) assignedToId = adminUser._id;
   }
 

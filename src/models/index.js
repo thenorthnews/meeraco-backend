@@ -1,4 +1,3 @@
-export { SuperAdmin } from './superAdmin.model.js';
 export { Role } from './role.model.js';
 export { User } from './user.model.js';
 export { Branch } from './branch.model.js';

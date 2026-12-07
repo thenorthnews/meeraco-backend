@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { User, Role, Lead, SuperAdmin } from '../../models/index.js';
+import { User, Role, Lead } from '../../models/index.js';
 
 export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, limit = 50 }) => {
   const pageNum = Math.max(1, Number(page) || 1);
@@ -22,7 +22,7 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
     ];
   }
 
-  const [total, users, superAdmins, adminRoleDoc] = await Promise.all([
+  const [total, users, adminRoleDoc] = await Promise.all([
     User.countDocuments(query),
     User.find(query)
       .populate('roleId', 'name scope isSystem')
@@ -31,7 +31,6 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
       .skip(skip)
       .limit(limitNum)
       .lean(),
-    SuperAdmin.find().select('name email mobile lastLoginAt createdAt').lean(),
     Role.findOne({ name: 'Admin' }).select('_id').lean()
   ]);
 
@@ -46,12 +45,6 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
 
   const managerNameMap = new Map();
   userManagers.forEach(m => managerNameMap.set(m._id.toString(), m.name));
-  superAdmins.forEach(sa => {
-    managerNameMap.set(sa._id.toString(), sa.name);
-    managerNameMap.set('U0', sa.name);
-    managerNameMap.set('super_admin', sa.name);
-    managerNameMap.set('admin', sa.name);
-  });
 
   const mappedUsers = users.map(u => {
     const mgrIdStr = u.managerId?.toString();
@@ -72,42 +65,23 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
       managerId: mgrIdStr || null,
       reportsTo: reportsToName,
       active: u.active,
-      mobileAccess: u.mobileAccess,
       districts: u.districts || [],
       createdAt: u.createdAt,
       lastLoginAt: u.lastLoginAt || null
     };
   });
 
-  const superAdminList = (!roleId && !branchId && pageNum === 1) ? superAdmins.map(sa => ({
-    _id: sa._id.toString(),
-    name: sa.name ? sa.name.replace(/sxsxsxdcdc/gi, '').replace(/\(Owner\)/gi, '').trim() || 'Meera Rao' : 'Meera Rao',
-    email: sa.email,
-    mobile: sa.mobile || '9000000000',
-    roleId: adminRoleId,
-    roleName: 'Admin',
-    branchId: null,
-    branchName: 'Bengaluru',
-    managerId: null,
-    reportsTo: '—',
-    active: true,
-    mobileAccess: true,
-    districts: [],
-    createdAt: sa.createdAt || new Date(0),
-    lastLoginAt: sa.lastLoginAt || null
-  })) : [];
-
   return {
-    users: [...superAdminList, ...mappedUsers],
-    total: total + superAdminList.length,
+    users: mappedUsers,
+    total,
     pageNum,
     limitNum,
-    totalPages: Math.ceil((total + superAdminList.length) / limitNum)
+    totalPages: Math.ceil(total / limitNum)
   };
 };
 
 export const createNewUser = async (data) => {
-  const { name, email, password, mobile, phone, roleId, roleName, branchId, managerId, districts, active, mobileAccess } = data;
+  const { name, email, mobile, phone, roleId, roleName, branchId, managerId, districts, active } = data;
 
   const cleanEmail = email.toLowerCase().trim();
   const existingEmail = await User.findOne({ email: cleanEmail });
@@ -175,8 +149,8 @@ export const createNewUser = async (data) => {
   // Resolve managerId if it's U0 or Super Admin / Admin
   let resolvedManagerId = managerId || null;
   if (resolvedManagerId === 'U0' || resolvedManagerId === 'super_admin' || resolvedManagerId === 'admin') {
-    const sa = await SuperAdmin.findOne();
-    if (sa) resolvedManagerId = sa._id.toString();
+    const adminUser = await User.findOne({ email: 'owner@meeraco.demo' });
+    if (adminUser) resolvedManagerId = adminUser._id.toString();
   }
 
   // Resolve branchId to a valid MongoDB Branch ObjectId
@@ -193,19 +167,16 @@ export const createNewUser = async (data) => {
   }
 
   const userMobile = (mobile || phone || '').trim() || `9${Math.floor(100000000 + Math.random() * 900000000)}`;
-  const passwordHash = await bcrypt.hash(password || 'meeraco@123', 10);
 
   const newUser = await User.create({
     name: name.trim(),
     email: cleanEmail,
-    password: passwordHash,
     mobile: userMobile,
     roleId: resolvedRoleId,
     branchId: resolvedBranchId,
     managerId: resolvedManagerId,
     districts: districts || [],
     active: typeof active === 'boolean' ? active : true,
-    mobileAccess: typeof mobileAccess === 'boolean' ? mobileAccess : true,
     lastLoginAt: new Date()
   });
 
@@ -217,8 +188,7 @@ export const createNewUser = async (data) => {
   let reportsToName = null;
   if (resolvedManagerId) {
     if (mongoose.isValidObjectId(resolvedManagerId)) {
-      const mgr = await User.findById(resolvedManagerId).select('name').lean()
-        || await SuperAdmin.findById(resolvedManagerId).select('name').lean();
+      const mgr = await User.findById(resolvedManagerId).select('name').lean();
       reportsToName = mgr?.name || null;
     }
   }
@@ -231,11 +201,10 @@ export const createNewUser = async (data) => {
     roleId: populated.roleId?._id?.toString(),
     roleName: populated.roleId?.name,
     branchId: populated.branchId?._id?.toString(),
-    branchName: populated.branchId?.name || 'â€”',
+    branchName: populated.branchId?.name || '—',
     managerId: resolvedManagerId ? resolvedManagerId.toString() : null,
     reportsTo: reportsToName,
     active: populated.active,
-    mobileAccess: populated.mobileAccess,
     lastLoginAt: populated.lastLoginAt || null
   };
 };
@@ -277,7 +246,6 @@ export const updateExistingUser = async (id, data) => {
     updateData.mobile = cleanMobile;
   }
   if (typeof data.active !== 'undefined') updateData.active = Boolean(data.active);
-  if (typeof data.mobileAccess !== 'undefined') updateData.mobileAccess = Boolean(data.mobileAccess);
   if (typeof data.branchId !== 'undefined') {
     let resolvedBranchId = null;
     if (data.branchId) {
@@ -295,16 +263,12 @@ export const updateExistingUser = async (id, data) => {
   if (typeof data.managerId !== 'undefined') {
     let resolvedManagerId = data.managerId || null;
     if (resolvedManagerId === 'U0' || resolvedManagerId === 'super_admin' || resolvedManagerId === 'admin') {
-      const sa = await SuperAdmin.findOne();
-      if (sa) resolvedManagerId = sa._id.toString();
+      const adminUser = await User.findOne({ email: 'owner@meeraco.demo' });
+      if (adminUser) resolvedManagerId = adminUser._id.toString();
     }
     updateData.managerId = resolvedManagerId;
   }
   if (data.districts) updateData.districts = data.districts;
-
-  if (data.password && data.password.trim()) {
-    updateData.password = await bcrypt.hash(data.password, 10);
-  }
 
   if (data.roleId || data.roleName) {
     let resolvedUpdateRoleId = data.roleId;
@@ -349,8 +313,7 @@ export const updateExistingUser = async (id, data) => {
   const currentMgrId = updated.managerId;
   if (currentMgrId) {
     if (mongoose.isValidObjectId(currentMgrId)) {
-      const mgr = await User.findById(currentMgrId).select('name').lean()
-        || await SuperAdmin.findById(currentMgrId).select('name').lean();
+      const mgr = await User.findById(currentMgrId).select('name').lean();
       reportsToName = mgr?.name || null;
     }
   }
@@ -367,7 +330,6 @@ export const updateExistingUser = async (id, data) => {
     managerId: currentMgrId ? currentMgrId.toString() : null,
     reportsTo: reportsToName,
     active: updated.active,
-    mobileAccess: updated.mobileAccess,
     lastLoginAt: updated.lastLoginAt || null
   };
 };

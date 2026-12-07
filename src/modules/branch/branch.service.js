@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Branch, User, SuperAdmin } from '../../models/index.js';
+import { Branch, User } from '../../models/index.js';
 
 export const fetchBranches = async ({ search, q, active, state, page = 1, limit = 10 } = {}) => {
   const pageNum = Math.max(1, Number(page) || 1);
@@ -61,9 +61,8 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
   // Clean up any remaining legacy territories fields from documents
   Branch.updateMany({ territories: { $exists: true } }, { $unset: { territories: 1 } }).catch(() => {});
 
-  const [users, superAdmins, allBranchesForLookup] = await Promise.all([
+  const [users, allBranchesForLookup] = await Promise.all([
     User.find().select('branchId active name email roleId').lean(),
-    SuperAdmin.find().select('name email').lean(),
     Branch.find().select('_id code name').lean()
   ]);
 
@@ -101,11 +100,6 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
   // Dynamic manager name map
   const managerNameMap = new Map();
   users.forEach(u => managerNameMap.set(u._id.toString(), u.name));
-  superAdmins.forEach(sa => {
-    managerNameMap.set(sa._id.toString(), sa.name);
-    managerNameMap.set('U0', sa.name);
-    managerNameMap.set('super_admin', sa.name);
-  });
 
   const mappedBranches = branches.map(b => {
     const idStr = b._id.toString();
@@ -156,10 +150,6 @@ export const fetchBranchById = async (id) => {
       const mgr = await User.findById(branch.managerId).select('name').lean();
       if (mgr) managerName = mgr.name;
     }
-    if (managerName === '—') {
-      const sa = await SuperAdmin.findById(branch.managerId).select('name').lean();
-      if (sa) managerName = sa.name;
-    }
   }
 
   const users = await User.find({ branchId: id, active: true }).select('name email roleId').lean();
@@ -204,9 +194,9 @@ export const createNewBranch = async (data) => {
 
   // Resolve managerId if it's U0 or Super Admin
   let resolvedManagerId = managerId || null;
-  if (resolvedManagerId === 'U0' || resolvedManagerId === 'super_admin') {
-    const sa = await SuperAdmin.findOne();
-    if (sa) resolvedManagerId = sa._id.toString();
+  if (resolvedManagerId === 'U0' || resolvedManagerId === 'super_admin' || resolvedManagerId === 'admin') {
+    const adminUser = await User.findOne({ email: 'owner@meeraco.demo' });
+    if (adminUser) resolvedManagerId = adminUser._id.toString();
   }
 
   const branch = await Branch.create({
@@ -229,10 +219,6 @@ export const createNewBranch = async (data) => {
       await User.findByIdAndUpdate(resolvedManagerId, { $set: { branchId: branch._id } });
       const mgr = await User.findById(resolvedManagerId).select('name').lean();
       if (mgr) managerName = mgr.name;
-    }
-    if (managerName === '—') {
-      const sa = await SuperAdmin.findById(resolvedManagerId).select('name').lean();
-      if (sa) managerName = sa.name;
     }
   }
 
@@ -280,9 +266,9 @@ export const updateExistingBranch = async (id, data) => {
   if (typeof data.email !== 'undefined') updateData.email = data.email || '';
   if (typeof data.managerId !== 'undefined') {
     let resolvedManagerId = data.managerId || null;
-    if (resolvedManagerId === 'U0' || resolvedManagerId === 'super_admin') {
-      const sa = await SuperAdmin.findOne();
-      if (sa) resolvedManagerId = sa._id.toString();
+    if (resolvedManagerId === 'U0' || resolvedManagerId === 'super_admin' || resolvedManagerId === 'admin') {
+      const adminUser = await User.findOne({ email: 'owner@meeraco.demo' });
+      if (adminUser) resolvedManagerId = adminUser._id.toString();
     }
     updateData.managerId = resolvedManagerId;
     if (resolvedManagerId && mongoose.isValidObjectId(resolvedManagerId)) {
@@ -298,10 +284,6 @@ export const updateExistingBranch = async (id, data) => {
     if (mongoose.isValidObjectId(updated.managerId)) {
       const mgr = await User.findById(updated.managerId).select('name').lean();
       if (mgr) managerName = mgr.name;
-    }
-    if (managerName === '—') {
-      const sa = await SuperAdmin.findById(updated.managerId).select('name').lean();
-      if (sa) managerName = sa.name;
     }
   }
 

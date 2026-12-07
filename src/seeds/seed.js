@@ -4,7 +4,8 @@ dotenv.config();
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import connectDB from '../config/db.js';
-import { SuperAdmin, Role, User, Branch, Product, Lead, Customer, LeadActivity } from '../models/index.js';
+import { Role, User, Branch, Product, Lead, Customer, LeadActivity, GeneralSetting } from '../models/index.js';
+import { OL_PRODUCTS } from './productsData.js';
 
 const MODULES = [
   'dashboard', 'leads', 'reassign', 'customers', 'follow_ups',
@@ -20,7 +21,7 @@ async function seedDatabase() {
 
   // 0. Clear existing data
   await Promise.all([
-    SuperAdmin.deleteMany({}),
+    GeneralSetting.deleteMany({}),
     Role.deleteMany({}),
     User.deleteMany({}),
     Branch.deleteMany({}),
@@ -31,29 +32,14 @@ async function seedDatabase() {
   ]);
   console.log('🧹 Cleaned existing database collections');
 
-  const defaultPassword = await bcrypt.hash('meeraco@123', 10);
-
-  // 1. Super Admin & Company Profile
-  const superAdmin = await SuperAdmin.create({
-    name: 'Meera Rao',
-    email: 'owner@meeraco.demo',
-    password: defaultPassword,
-    mobile: '9810012345',
-    role: 'super_admin',
-    organizationName: 'Meeraco Power Systems Pvt Ltd',
-    brandTagline: 'Industrial Power Generators & Clean Energy Solutions',
-    website: 'https://meeraco.com',
-    supportEmail: 'support@meeraco.com',
-    supportPhone: '+91 11 4000 1000',
-    registeredAddress: 'Plot 42, Okhla Industrial Area Phase 2',
-    city: 'New Delhi',
-    state: 'Delhi',
-    pincode: '110020',
+  // 1. Company Profile & Settings
+  await GeneralSetting.create({
+    companyName: 'Meeraco Power Systems Pvt Ltd',
+    registeredAddress: 'Plot 42, Okhla Industrial Area Phase 2, New Delhi 110020',
     gstin: '07AABCM1234C1Z5',
-    pan: 'AABCM1234C',
-    cin: 'U29308DL2015PTC123456'
+    logoUrl: '/logo-full.png'
   });
-  console.log('✅ Super Admin & Organization Profile created');
+  console.log('✅ Company Profile & Settings created');
 
   // 2. Roles
   const roles = await Role.create([
@@ -169,107 +155,91 @@ async function seedDatabase() {
   const adminUser = await User.create({
     name: 'Meera Rao',
     email: 'owner@meeraco.demo',
-    password: defaultPassword,
-    mobile: '9810012345',
+    mobile: '8968751372',
     roleId: adminRole._id,
     branchId: delhiBranch._id,
     managerId: null,
     districts: [],
-    active: true,
-    mobileAccess: true
+    active: true
   });
 
   // Sales Managers (1 per branch)
   const mgrDelhi = await User.create({
     name: 'Rajesh Sharma',
     email: 'rajesh.sharma@meeraco.com',
-    password: defaultPassword,
     mobile: '9810023456',
     roleId: managerRole._id,
     branchId: delhiBranch._id,
     managerId: adminUser._id,
     districts: ['Central Delhi', 'New Delhi', 'South Delhi', 'West Delhi'],
-    active: true,
-    mobileAccess: true
+    active: true
   });
 
   const mgrMumbai = await User.create({
     name: 'Priya Deshmukh',
     email: 'priya.deshmukh@meeraco.com',
-    password: defaultPassword,
     mobile: '9820034567',
     roleId: managerRole._id,
     branchId: mumbaiBranch._id,
     managerId: adminUser._id,
     districts: ['Mumbai City', 'Mumbai Suburban', 'Thane'],
-    active: true,
-    mobileAccess: true
+    active: true
   });
 
   const mgrBlr = await User.create({
     name: 'Vikram Reddy',
     email: 'vikram.reddy@meeraco.com',
-    password: defaultPassword,
     mobile: '9845045678',
     roleId: managerRole._id,
     branchId: blrBranch._id,
     managerId: adminUser._id,
     districts: ['Bangalore Urban', 'Bangalore Rural'],
-    active: true,
-    mobileAccess: true
+    active: true
   });
 
   // Sales Executives (Reporting to respective Managers)
   const execDelhi1 = await User.create({
     name: 'Amit Verma',
     email: 'amit.verma@meeraco.com',
-    password: defaultPassword,
     mobile: '9810056789',
     roleId: execRole._id,
     branchId: delhiBranch._id,
     managerId: mgrDelhi._id,
     districts: ['Central Delhi', 'New Delhi'],
-    active: true,
-    mobileAccess: true
+    active: true
   });
 
   const execDelhi2 = await User.create({
     name: 'Sneha Kapoor',
     email: 'sneha.kapoor@meeraco.com',
-    password: defaultPassword,
     mobile: '9810067890',
     roleId: execRole._id,
     branchId: delhiBranch._id,
     managerId: mgrDelhi._id,
     districts: ['South Delhi', 'West Delhi'],
-    active: true,
-    mobileAccess: true
+    active: true
   });
 
   const execMumbai = await User.create({
     name: 'Rohan Mehta',
     email: 'rohan.mehta@meeraco.com',
-    password: defaultPassword,
     mobile: '9820078901',
     roleId: execRole._id,
     branchId: mumbaiBranch._id,
     managerId: mgrMumbai._id,
     districts: ['Mumbai City', 'Thane'],
-    active: true,
-    mobileAccess: true
+    active: true
   });
 
   const execBlr = await User.create({
     name: 'Ananya Swamy',
     email: 'ananya.swamy@meeraco.com',
-    password: defaultPassword,
     mobile: '9845089012',
     roleId: execRole._id,
     branchId: blrBranch._id,
     managerId: mgrBlr._id,
     districts: ['Bangalore Urban'],
-    active: true,
-    mobileAccess: true
+    active: true
   });
   console.log('✅ Users created (1 Admin, 3 Sales Managers, 4 Sales Executives)');
 
@@ -280,15 +250,8 @@ async function seedDatabase() {
   console.log('✅ Branch Managers linked to respective branches');
 
   // 7. Products (Genset Catalogue)
-  await Product.create([
-    { code: 'GS-15', kind: 'Genset', name: 'MG 15 Silent Canopy', kva: 15, basePrice: 385000, gstPct: 18 },
-    { code: 'GS-30', kind: 'Genset', name: 'MG 30 Silent Diesel', kva: 30, basePrice: 620000, gstPct: 18 },
-    { code: 'GS-62', kind: 'Genset', name: 'MG 62.5 Silent Power', kva: 62.5, basePrice: 980000, gstPct: 18 },
-    { code: 'GS-125', kind: 'Genset', name: 'MG 125 Heavy Industrial', kva: 125, basePrice: 1750000, gstPct: 18 },
-    { code: 'GS-250', kind: 'Genset', name: 'MG 250 Prime Power', kva: 250, basePrice: 3150000, gstPct: 18 },
-    { code: 'GS-500', kind: 'Genset', name: 'MG 500 Mega Grid Prime', kva: 500, basePrice: 6200000, gstPct: 18 }
-  ]);
-  console.log('✅ Genset Catalogue populated');
+  await Product.insertMany(OL_PRODUCTS);
+  console.log('✅ Genset Catalogue populated (13 OL models)');
 
   // 8. Customers (Won Clients)
   const cust1 = await Customer.create({

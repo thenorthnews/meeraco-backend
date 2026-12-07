@@ -1,42 +1,111 @@
 import mongoose from 'mongoose';
-import { Notification, User, SuperAdmin } from '../../models/index.js';
+import { Notification, User } from '../../models/index.js';
 import { getIO } from '../../socket/socket.js';
+import { getMessaging } from '../../config/firebase.js';
+
+const VALID_PLATFORMS = ['web', 'android', 'ios'];
+const MAX_DEVICE_TOKENS = 10;
+
+const normalizePlatformValue = (platform = 'web') => {
+  const raw = String(platform || 'web').trim().toLowerCase();
+  return VALID_PLATFORMS.includes(raw) ? raw : 'web';
+};
+
+/**
+ * Upsert a device token into user.deviceTokens array (supporting multi-device web/android/ios)
+ * and remove the same token from any other user accounts on the same device.
+ */
+export const upsertUserDeviceToken = async (userId, rawToken, platform = 'web', pushNotification = undefined, rawDeviceId = null) => {
+  const finalToken = String(rawToken || '').trim();
+  const finalPlatform = normalizePlatformValue(platform);
+  const finalDeviceId = rawDeviceId ? String(rawDeviceId).trim() : null;
+  if (!finalToken || !mongoose.Types.ObjectId.isValid(userId)) return null;
+
+  // Cross-user cleanup: ensure a shared device doesn't send notifications to a previous user
+  const pullQuery = finalDeviceId
+    ? { $or: [{ token: finalToken }, { deviceId: finalDeviceId }] }
+    : { token: finalToken };
+  await User.updateMany(
+    { _id: { $ne: userId }, $or: [{ 'deviceTokens.token': finalToken }, ...(finalDeviceId ? [{ 'deviceTokens.deviceId': finalDeviceId }] : [])] },
+    { $pull: { deviceTokens: pullQuery } }
+  ).catch(() => {});
+
+  const account = await User.findById(userId);
+  if (!account) return null;
+
+  const existing = Array.isArray(account.deviceTokens) ? account.deviceTokens : [];
+  const prevEntry = existing.find(entry =>
+    (finalDeviceId && entry?.deviceId && entry.deviceId.trim() === finalDeviceId) ||
+    (entry?.token && entry.token.trim() === finalToken)
+  );
+  const resolvedPush = typeof pushNotification !== 'undefined'
+    ? (pushNotification === true || pushNotification === 'true')
+    : (prevEntry ? prevEntry.pushNotification !== false : true);
+  const resolvedDeviceId = finalDeviceId || (prevEntry?.deviceId ? prevEntry.deviceId.trim() : null);
+
+  const filtered = existing.filter(entry => {
+    const sameToken = entry?.token && entry.token.trim() === finalToken;
+    const sameDeviceId = finalDeviceId && entry?.deviceId && entry.deviceId.trim() === finalDeviceId;
+    return !sameToken && !sameDeviceId;
+  });
+  filtered.push({
+    deviceId: resolvedDeviceId,
+    token: finalToken,
+    platform: finalPlatform,
+    pushNotification: resolvedPush,
+    updatedAt: new Date()
+  });
+
+  account.deviceTokens = filtered.slice(-MAX_DEVICE_TOKENS);
+  await account.save();
+
+  return account.deviceTokens;
+};
+
+/**
+ * Remove a specific device token or deviceId on logout (keeps other devices logged in).
+ */
+export const removeUserDeviceToken = async (userId, rawToken = null, rawDeviceId = null) => {
+  if (!mongoose.Types.ObjectId.isValid(userId)) return null;
+  const cleanToken = String(rawToken || '').trim();
+  const cleanDeviceId = String(rawDeviceId || '').trim();
+  if (!cleanToken && !cleanDeviceId) return null;
+
+  const account = await User.findById(userId);
+  if (!account) return null;
+
+  const existing = Array.isArray(account.deviceTokens) ? account.deviceTokens : [];
+  account.deviceTokens = existing.filter(entry => {
+    const matchToken = cleanToken && entry?.token && entry.token.trim() === cleanToken;
+    const matchDevice = cleanDeviceId && entry?.deviceId && entry.deviceId.trim() === cleanDeviceId;
+    return !matchToken && !matchDevice;
+  });
+  await account.save();
+  return account.deviceTokens;
+};
 
 /**
  * Register or update device token for user
  */
-export const registerDeviceToken = async (userId, { token, deviceToken, platform, deviceType = 'web' } = {}) => {
+export const registerDeviceToken = async (userId, { token, deviceToken, deviceId, platform = 'web', pushNotification } = {}) => {
   const finalToken = (deviceToken || token || '').trim();
-  const finalType = (deviceType || platform || 'web').trim();
+  const finalPlatform = normalizePlatformValue(platform);
 
   if (!finalToken) return { success: false, message: 'Device token is required' };
   if (!userId) return { success: false, message: 'User ID is required' };
 
-  let account = null;
-  const isObjectId = mongoose.Types.ObjectId.isValid(userId);
-
-  if (isObjectId) {
-    account = await User.findById(userId);
-    if (!account && SuperAdmin) {
-      account = await SuperAdmin.findById(userId);
-    }
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    return { success: true, deviceToken: finalToken, deviceId: deviceId || null, platform: finalPlatform, deviceTokens: [] };
   }
 
-  if (!account) {
-    // In dev or mock demo sessions (e.g. U0), acknowledge gracefully without error
-    return { success: true, deviceToken: finalToken, deviceType: finalType };
-  }
-
-  account.deviceToken = finalToken;
-  account.deviceType = finalType;
-  account.fcmToken = finalToken;
-
-  if (account.deviceTokens !== undefined) {
-    account.set('deviceTokens', undefined, { strict: false });
-  }
-  await account.save();
-
-  return { success: true, deviceToken: finalToken, deviceType: finalType };
+  const deviceTokens = await upsertUserDeviceToken(userId, finalToken, finalPlatform, pushNotification, deviceId);
+  return {
+    success: true,
+    deviceToken: finalToken,
+    deviceId: deviceId || null,
+    platform: finalPlatform,
+    deviceTokens: deviceTokens || []
+  };
 };
 
 /**
@@ -57,12 +126,18 @@ export const sendNotification = async ({
   roles = [],
   branchId = null,
   excludeUserId = null,
+  excludeUserIds = [],
   title,
   message,
   type = 'general',
   entityId = null,
   entityType = 'general',
-  link = ''
+  link = '',
+  leadId = '',
+  quoteId = '',
+  followUpId = '',
+  number = '',
+  actorName = ''
 } = {}) => {
   if (!title || !message) return [];
 
@@ -85,12 +160,15 @@ export const sendNotification = async ({
     try {
       const activeUsers = await User.find({ active: true }).populate('roleId').lean();
       const normalizedRoles = roles.map(r => String(r).toLowerCase());
+      const targetBranchId = branchId?._id ? String(branchId._id) : (branchId ? String(branchId) : null);
 
       for (const u of activeUsers) {
         const rName = (u.roleId?.name || '').toLowerCase();
+        const userBranchId = u.branchId?._id ? String(u.branchId._id) : (u.branchId ? String(u.branchId) : null);
+        const branchMatches = !targetBranchId || !userBranchId || userBranchId === targetBranchId;
         const isOwnerOrAdmin = rName.includes('admin') || rName.includes('owner') || u.email === 'owner@meeraco.demo';
-        const isBranchManager = rName.includes('manager') && (!branchId || String(u.branchId) === String(branchId));
-        const isSalesExecutive = rName.includes('executive') && (!branchId || String(u.branchId) === String(branchId));
+        const isBranchManager = rName.includes('manager') && branchMatches;
+        const isSalesExecutive = rName.includes('executive') && branchMatches;
 
         if (normalizedRoles.includes('all')) {
           targetIds.add(u._id.toString());
@@ -111,18 +189,50 @@ export const sendNotification = async ({
     }
   }
 
-  // Exclude requester if requested
+  // Exclude requester / specified users if requested
   if (excludeUserId) {
     targetIds.delete(excludeUserId.toString());
   }
+  if (Array.isArray(excludeUserIds)) {
+    excludeUserIds.forEach(id => {
+      if (id) targetIds.delete(id.toString());
+    });
+  }
 
-  if (targetIds.size === 0) return [];
+  if (targetIds.size === 0) {
+    console.warn(`⚠️ [Realtime][Notification] No target users resolved | type=${type} roles=${roles.join(',')} exclude=${excludeUserId || 'none'}`);
+    return [];
+  }
 
   const io = getIO();
-  const results = [];
+
+  const targetIdList = Array.from(targetIds);
+  console.log(`🔔 [Realtime][Notification] Dispatching | type=${type} targets=[${targetIdList.join(',')}] excluded=${excludeUserId || 'none'} io=${Boolean(io)}`);
+  const targetUsers = await User.find({ _id: { $in: targetIdList } })
+    .select('_id deviceTokens')
+    .lean()
+    .catch(() => []);
+  const devicesByUserId = new Map(
+    targetUsers.map(u => {
+      const unique = [];
+      const seen = new Set();
+      if (Array.isArray(u.deviceTokens)) {
+        for (const entry of u.deviceTokens) {
+          const t = String(entry?.token || '').trim();
+          const p = String(entry?.platform || 'web').trim().toLowerCase();
+          const devicePushOn = entry?.pushNotification !== false;
+          if (t && !seen.has(t)) {
+            seen.add(t);
+            unique.push({ token: t, platform: p, pushNotification: devicePushOn });
+          }
+        }
+      }
+      return [u._id.toString(), unique];
+    })
+  );
 
   // Create notifications & emit socket events in parallel
-  const sendPromises = Array.from(targetIds).map(async (targetUid) => {
+  const sendPromises = targetIdList.map(async (targetUid) => {
     try {
       const notif = await Notification.create({
         userId: targetUid,
@@ -135,17 +245,110 @@ export const sendNotification = async ({
         read: false
       });
 
-      const unreadCount = await Notification.countDocuments({ userId: targetUid, read: false });
+      const userDevices = devicesByUserId.get(targetUid.toString()) || [];
+      const enabledDevices = userDevices.filter(d => d.pushNotification !== false);
+      const userTokens = enabledDevices.map(d => d.token);
+      const buildFcmMessage = (tok) => ({
+        message: {
+          token: tok,
+          notification: {
+            title: String(notif.title || ''),
+            body: String(notif.message || '')
+          },
+          data: {
+            type: String(notif.type || 'general'),
+            entityType: String(notif.entityType || 'general'),
+            entityId: String(notif.entityId || ''),
+            leadId: String(leadId || ''),
+            quoteId: String(quoteId || ''),
+            followUpId: String(followUpId || ''),
+            number: String(number || ''),
+            actorName: String(actorName || ''),
+            notificationId: String(notif._id || ''),
+            createdAt: notif.createdAt ? new Date(notif.createdAt).toISOString() : new Date().toISOString()
+          },
+          android: {
+            priority: 'high',
+            notification: {
+              channel_id: 'meeraco_default',
+              sound: 'default'
+            }
+          },
+          apns: {
+            payload: {
+              aps: {
+                sound: 'default'
+              }
+            }
+          }
+        }
+      });
+
+      const fcmPayloads = userTokens.map(buildFcmMessage);
+      const fcmPayload = fcmPayloads[0] || buildFcmMessage('');
+
+      const emittedNotification = {
+        ...(typeof notif.toObject === 'function' ? notif.toObject() : notif),
+        leadId: leadId ? String(leadId) : '',
+        quoteId: quoteId ? String(quoteId) : '',
+        followUpId: followUpId ? String(followUpId) : '',
+        number: number ? String(number) : '',
+        actorName: actorName ? String(actorName) : ''
+      };
+
+      const followUpFilter = { $or: [{ type: /^followup_/i }, { entityType: 'followup' }] };
+      const [unreadCount, followUpUnreadCount] = await Promise.all([
+        Notification.countDocuments({ userId: targetUid, read: false }),
+        Notification.countDocuments({ userId: targetUid, read: false, ...followUpFilter })
+      ]);
+      const notificationUnreadCount = Math.max(0, unreadCount - followUpUnreadCount);
+
+      const pushEnabled = enabledDevices.length > 0;
+      const validFcmTokens = userTokens.filter(t => t && !t.startsWith('web_'));
+
+      if (validFcmTokens.length > 0) {
+        const { token: _t, ...msgPayload } = fcmPayload.message;
+        getMessaging().sendEachForMulticast({ tokens: validFcmTokens, ...msgPayload })
+          .then(r => console.log(`📲 [Firebase][FCM] Sent=${r.successCount}/${validFcmTokens.length} Failed=${r.failureCount}`))
+          .catch(err => console.warn('⚠️ [Firebase][FCM] Error:', err.message));
+      }
 
       if (io) {
         io.to(`user:${targetUid}`).emit('notification:new', {
-          notification: notif,
-          unreadCount
+          notification: emittedNotification,
+          fcmPayload: pushEnabled ? fcmPayload : null,
+          fcmPayloads: fcmPayloads,
+          unreadCount,
+          totalUnreadCount: unreadCount,
+          notificationUnreadCount,
+          followUpUnreadCount
         });
-        io.emit('notification:broadcast', { userId: targetUid, unreadCount });
+        io.emit('notification:broadcast', {
+          userId: targetUid,
+          unreadCount,
+          totalUnreadCount: unreadCount,
+          notificationUnreadCount,
+          followUpUnreadCount,
+          notification: emittedNotification
+        });
+        const roomSockets = io.sockets?.adapter?.rooms?.get(`user:${targetUid}`)?.size || 0;
+        const deviceSummary = userDevices.length > 0
+          ? userDevices.map(d => `${d.platform}:${d.token.slice(0, 8)}...${d.token.slice(-4)}(${d.pushNotification ? 'ON' : 'OFF'})`).join(', ')
+          : 'none';
+        console.log(
+          `⚡ [Realtime][Notification] Emitted to user:${targetUid} | type=${type} unread=${unreadCount} | sockets=${roomSockets} | devices=${userDevices.length} [${deviceSummary}] | fcmSentTo=${validFcmTokens.length}`
+        );
+      } else {
+        console.warn(`⚠️ [Realtime][Notification] getIO() is null; DB saved only for user:${targetUid}`);
       }
 
-      return { notif, unreadCount };
+      return {
+        notif: emittedNotification,
+        fcmPayload: pushEnabled ? fcmPayload : null,
+        fcmPayloads: fcmPayloads,
+        pushEnabled,
+        unreadCount
+      };
     } catch (err) {
       console.warn(`Failed to deliver notification to user ${targetUid}:`, err.message);
       return null;
@@ -154,6 +357,261 @@ export const sendNotification = async ({
 
   const settled = await Promise.all(sendPromises);
   return settled.filter(Boolean);
+};
+
+export const NOTIFICATION_TYPE = {
+  LEAD_ASSIGNED: 'lead_assigned',
+  NEW_LEAD_CREATED: 'lead_created',
+  LEAD_REASSIGNED_NEW: 'lead_reassigned_to_you',
+  LEAD_REASSIGNED_OLD: 'lead_reassigned',
+  LEAD_STAGE_CHANGED: 'lead_stage_changed',
+  QUOTATION_APPROVAL_NEEDED: 'quote_approval_needed',
+  QUOTATION_APPROVED: 'quote_approved',
+  QUOTATION_REJECTED: 'quote_rejected',
+  QUOTATION_SENT: 'quote_sent',
+  QUOTATION_ACCEPTED: 'deal_won',
+  FOLLOWUP_SCHEDULED: 'followup_scheduled',
+  FOLLOWUP_REMINDER_30M: 'followup_reminder_30m',
+  FOLLOWUP_REMINDER_2M: 'followup_reminder_2m',
+  REPEAT_WEBSITE_ENQUIRY: 'repeat_website_enquiry'
+};
+
+/**
+ * Common event-driven notification helper using descriptive type keys.
+ */
+export const notifyEvent = async (eventType, data = {}) => {
+  try {
+    const type = String(eventType || '').trim();
+    const leadLabel = data.leadLabel || data.leadName || data.company || 'Lead';
+    const leadLink = data.leadId ? `/leads/${data.leadId}` : (data.link || '');
+    const quoteLink = data.leadId ? `/leads/${data.leadId}` : (data.quoteId ? `/quotations/${data.quoteId}` : (data.link || ''));
+
+    const builders = {
+      [NOTIFICATION_TYPE.LEAD_ASSIGNED]: () => {
+        if (!data.userId) return null;
+        return {
+          userId: data.userId,
+          title: 'New Lead Assigned',
+          message: `Lead "${leadLabel}" (${data.sourceOrCompany || 'Direct'}) has been assigned to you by ${data.actorName || 'Admin'}.`,
+          type,
+          entityId: data.leadId,
+          entityType: 'lead',
+          link: leadLink
+        };
+      },
+      [NOTIFICATION_TYPE.NEW_LEAD_CREATED]: () => ({
+        roles: ['admin', 'manager'],
+        branchId: data.branchId || null,
+        excludeUserId: data.excludeUserId || null,
+        excludeUserIds: Array.isArray(data.excludeUserIds) ? data.excludeUserIds : [],
+        title: 'New Lead Created',
+        message: `Lead "${leadLabel}" (${data.sourceOrCompany || 'Direct'}) created by ${data.actorName || 'User'} and assigned to ${data.assignedToName || 'Unassigned'}.`,
+        type,
+        entityId: data.leadId,
+        entityType: 'lead',
+        link: leadLink
+      }),
+      [NOTIFICATION_TYPE.LEAD_REASSIGNED_NEW]: () => {
+        if (!data.userId) return null;
+        return {
+          userId: data.userId,
+          title: 'Lead Reassigned to You',
+          message: `Lead "${leadLabel}"${data.company ? ` (${data.company})` : ''} has been reassigned to you by ${data.actorName || 'Manager'}${data.reason ? `. Reason: ${data.reason}` : ''}.`,
+          type,
+          entityId: data.leadId,
+          entityType: 'lead',
+          link: leadLink
+        };
+      },
+      [NOTIFICATION_TYPE.LEAD_REASSIGNED_OLD]: () => {
+        if (!data.userId) return null;
+        return {
+          userId: data.userId,
+          title: 'Lead Reassigned',
+          message: `Lead "${leadLabel}"${data.company ? ` (${data.company})` : ''} previously assigned to you has been reassigned to ${data.newAssigneeName || 'another team member'} by ${data.actorName || 'Manager'}.`,
+          type,
+          entityId: data.leadId,
+          entityType: 'lead',
+          link: leadLink
+        };
+      },
+      [NOTIFICATION_TYPE.LEAD_STAGE_CHANGED]: () => {
+        const st = String(data.stage || '').trim();
+        let stageType = type;
+        let title = `Lead Stage Updated (${st || 'Updated'})`;
+        let message = `Lead "${leadLabel}" stage updated to ${st} by ${data.actorName || 'User'}.`;
+        if (st === 'Won') {
+          stageType = 'deal_won';
+          title = 'Deal Closed - WON!';
+          message = `Deal for "${leadLabel}" has been closed as WON by ${data.actorName || 'User'}!`;
+        } else if (st === 'Lost') {
+          stageType = 'deal_lost';
+          title = 'Deal Marked as Lost';
+          message = `Lead "${leadLabel}" was marked as LOST by ${data.actorName || 'User'}${data.reason ? `: ${data.reason}` : ''}.`;
+        } else if (st === 'Qualified') {
+          stageType = 'lead_qualified';
+          title = 'Lead Qualified';
+          message = `Lead "${leadLabel}" marked as QUALIFIED by ${data.actorName || 'User'}. Ready for quotation.`;
+        }
+        return {
+          recipients: Array.isArray(data.recipients) ? data.recipients : (data.userId ? [data.userId] : []),
+          roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+          branchId: data.branchId || null,
+          excludeUserId: data.excludeUserId || null,
+          title,
+          message,
+          type: stageType,
+          entityId: data.leadId,
+          entityType: 'lead',
+          link: leadLink
+        };
+      },
+      [NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED]: () => {
+        const isMgr = Boolean(data.isManagerSubmitting);
+        const approvalTarget = isMgr ? 'Admin' : 'Sales Manager';
+        return {
+          roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+          branchId: data.branchId || null,
+          excludeUserId: data.excludeUserId || null,
+          title: `Quotation Awaiting ${approvalTarget} Approval`,
+          message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" submitted for approval by ${data.actorName || 'Sales Rep'}.`,
+          type,
+          entityId: data.quoteId,
+          entityType: 'quotation',
+          link: quoteLink
+        };
+      },
+      [NOTIFICATION_TYPE.QUOTATION_APPROVED]: () => {
+        const recipients = Array.isArray(data.recipients) ? data.recipients : (data.userId ? [data.userId] : []);
+        return {
+          recipients,
+          roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+          branchId: data.branchId || null,
+          excludeUserId: data.excludeUserId || null,
+          title: 'Quotation Approved',
+          message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" has been APPROVED by ${data.actorName || 'Manager'}! You can now send it to the client.`,
+          type,
+          entityId: data.quoteId,
+          entityType: 'quotation',
+          link: quoteLink
+        };
+      },
+      [NOTIFICATION_TYPE.QUOTATION_REJECTED]: () => {
+        const recipients = Array.isArray(data.recipients) ? data.recipients : (data.userId ? [data.userId] : []);
+        return {
+          recipients,
+          roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+          branchId: data.branchId || null,
+          excludeUserId: data.excludeUserId || null,
+          title: 'Quotation Rejected',
+          message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" was REJECTED by ${data.actorName || 'Manager'}: ${data.reason || 'Changes requested'}.`,
+          type,
+          entityId: data.quoteId,
+          entityType: 'quotation',
+          link: quoteLink
+        };
+      },
+      [NOTIFICATION_TYPE.QUOTATION_SENT]: () => {
+        const recipients = Array.isArray(data.recipients) ? data.recipients : (data.userId ? [data.userId] : []);
+        return {
+          recipients,
+          roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+          branchId: data.branchId || null,
+          excludeUserId: data.excludeUserId || null,
+          title: 'Quotation Sent to Client',
+          message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" has been SENT to client by ${data.actorName || 'User'}. Deal is now in Negotiation!`,
+          type,
+          entityId: data.quoteId,
+          entityType: 'quotation',
+          link: quoteLink
+        };
+      },
+      [NOTIFICATION_TYPE.QUOTATION_ACCEPTED]: () => ({
+        recipients: Array.isArray(data.recipients) ? data.recipients : [],
+        roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+        branchId: data.branchId || null,
+        excludeUserId: data.excludeUserId || null,
+        title: 'Deal Closed - WON!',
+        message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" accepted by client! Deal WON by ${data.actorName || 'User'}.`,
+        type,
+        entityId: data.leadId || data.quoteId,
+        entityType: 'lead',
+        link: quoteLink
+      }),
+      [NOTIFICATION_TYPE.FOLLOWUP_SCHEDULED]: () => {
+        if (!data.userId) return null;
+        return {
+          userId: data.userId,
+          title: `Follow-Up Scheduled (${data.followUpType || 'Follow-Up'})`,
+          message: `${data.followUpType || 'Follow-Up'} scheduled for "${leadLabel}" on ${data.formattedDate || ''} by ${data.actorName || 'Manager'}.${data.noteText ? ` Note: ${data.noteText}` : ''}`,
+          type,
+          entityId: data.followUpId || data.leadId,
+          entityType: 'lead',
+          link: leadLink
+        };
+      },
+      [NOTIFICATION_TYPE.FOLLOWUP_REMINDER_30M]: () => {
+        if (!data.userId) return null;
+        return {
+          userId: data.userId,
+          title: 'Follow-Up in 30 Minutes',
+          message: `${data.followUpType || 'Follow-Up'} for "${leadLabel}" is scheduled in 30 minutes${data.timeLabel ? ` (${data.timeLabel})` : ''}.`,
+          type,
+          entityId: data.followUpId || data.leadId,
+          entityType: 'followup',
+          leadId: data.leadId ? String(data.leadId) : '',
+          followUpId: data.followUpId ? String(data.followUpId) : '',
+          number: String(data.number || ''),
+          actorName: String(data.actorName || ''),
+          link: leadLink
+        };
+      },
+      [NOTIFICATION_TYPE.FOLLOWUP_REMINDER_2M]: () => {
+        if (!data.userId) return null;
+        return {
+          userId: data.userId,
+          title: 'Follow-Up in 2 Minutes',
+          message: `${data.followUpType || 'Follow-Up'} for "${leadLabel}" is starting in 2 minutes${data.timeLabel ? ` (${data.timeLabel})` : ''}.`,
+          type,
+          entityId: data.followUpId || data.leadId,
+          entityType: 'followup',
+          leadId: data.leadId ? String(data.leadId) : '',
+          followUpId: data.followUpId ? String(data.followUpId) : '',
+          number: String(data.number || ''),
+          actorName: String(data.actorName || ''),
+          link: leadLink
+        };
+      },
+      [NOTIFICATION_TYPE.REPEAT_WEBSITE_ENQUIRY]: () => {
+        if (!data.userId) return null;
+        return {
+          userId: data.userId,
+          title: 'Repeat Enquiry from Existing Lead',
+          message: `Lead "${leadLabel}" (${data.phone || ''}) submitted a new website enquiry for ${data.kva ? `${data.kva} kVA Genset` : 'Genset'}.`,
+          type,
+          entityId: data.leadId,
+          entityType: 'lead',
+          link: leadLink
+        };
+      }
+    };
+
+    const build = builders[type];
+    if (!build) return [];
+    const payload = build();
+    if (!payload) return [];
+    return await sendNotification({
+      leadId: data.leadId || '',
+      quoteId: data.quoteId || '',
+      followUpId: data.followUpId || '',
+      number: data.number || data.quoteNumber || data.leadNumber || '',
+      actorName: data.actorName || '',
+      ...payload
+    });
+  } catch (err) {
+    console.warn(`notifyEvent(${eventType}) error:`, err.message);
+    return [];
+  }
 };
 
 /**
@@ -191,21 +649,25 @@ export const notifyManagersAndAdmins = async ({
 /**
  * Fetch User Notifications with Unread Count
  */
-export const fetchUserNotifications = async (userId, { limit = 30, page = 1 } = {}) => {
+export const fetchUserNotifications = async (userId, { limit = 10, page = 1, read } = {}) => {
   const skip = (Math.max(1, page) - 1) * limit;
+  const filter = { userId };
+  if (read === 'false' || read === false) filter.read = false;
+  else if (read === 'true' || read === true) filter.read = true;
 
   const [items, total, unreadCount] = await Promise.all([
-    Notification.find({ userId })
+    Notification.find(filter)
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(Number(limit))
       .lean(),
-    Notification.countDocuments({ userId }),
+    Notification.countDocuments(filter),
     Notification.countDocuments({ userId, read: false })
   ]);
 
   return {
     items,
+    notifications: items,
     total,
     unreadCount,
     page: Number(page),
@@ -241,6 +703,20 @@ export const markAllAsRead = async (userId) => {
     { userId, read: false },
     { read: true, readAt: new Date() }
   );
+
+  const io = getIO();
+  if (io) {
+    io.to(`user:${userId.toString()}`).emit('notification:count_updated', { unreadCount: 0 });
+  }
+
+  return { unreadCount: 0 };
+};
+
+/**
+ * Clear (delete) all notifications for a user
+ */
+export const clearAllNotifications = async (userId) => {
+  await Notification.deleteMany({ userId });
 
   const io = getIO();
   if (io) {

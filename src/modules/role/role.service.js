@@ -43,11 +43,28 @@ export const permissionsToMatrix = (permKeys = []) => {
   }
 
   if (has('manage_team')) {
-    ['users', 'branches'].forEach(m => {
-      if (matrix[m]) matrix[m] = { view: true, create: true, edit: true, delete: true, export: true };
-    });
+    if (matrix.users) matrix.users = { view: true, create: true, edit: true, delete: true, export: true };
+    if (matrix.branches) matrix.branches.view = true;
     if (matrix.roles) matrix.roles = { view: true, create: true, edit: true, delete: false, export: true };
     if (matrix.general_settings) matrix.general_settings = { view: true, create: true, edit: true, delete: false, export: false };
+  }
+
+  if (has('manage_products') || has('add_products') || has('edit_products') || has('delete_products')) {
+    if (matrix.catalogue) {
+      matrix.catalogue.view = true;
+      matrix.catalogue.create = true;
+      matrix.catalogue.edit = true;
+      matrix.catalogue.delete = true;
+    }
+  }
+
+  if (has('manage_branches') || has('add_branches') || has('edit_branches') || has('delete_branches')) {
+    if (matrix.branches) {
+      matrix.branches.view = true;
+      matrix.branches.create = true;
+      matrix.branches.edit = true;
+      matrix.branches.delete = true;
+    }
   }
 
   if (has('export_reports')) {
@@ -67,7 +84,9 @@ export const CANONICAL_PERMISSIONS = [
   'reassign_leads',
   'approve_discounts',
   'manage_team',
-  'export_reports'
+  'export_reports',
+  'manage_products',
+  'manage_branches'
 ];
 
 export const getSimplifiedPermissions = (permissionsList = []) => {

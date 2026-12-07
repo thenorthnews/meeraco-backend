@@ -6,8 +6,8 @@ export const getNotifications = async (req, res) => {
     const userId = req.user?._id || req.user?.id;
     if (!userId) return badRequest(res, 'Authentication required');
 
-    const { limit = 30, page = 1 } = req.query;
-    const result = await notifService.fetchUserNotifications(userId, { limit, page });
+    const { limit = 10, page = 1, read } = req.query;
+    const result = await notifService.fetchUserNotifications(userId, { limit, page, read });
 
     return ok(res, 'Notifications fetched successfully', result);
   } catch (error) {
@@ -20,13 +20,15 @@ export const registerDeviceToken = async (req, res) => {
     const userId = req.user?._id || req.user?.id;
     if (!userId) return badRequest(res, 'Authentication required');
 
-    const { token, deviceToken, platform, deviceType } = req.body;
+    const { token, deviceToken, deviceId, platform, pushNotification } = req.body;
     const finalToken = deviceToken || token;
     if (!finalToken) return badRequest(res, 'Device token is required');
 
     const result = await notifService.registerDeviceToken(userId, {
       deviceToken: finalToken,
-      deviceType: deviceType || platform || 'web'
+      deviceId,
+      platform: platform || 'web',
+      pushNotification
     });
     return ok(res, 'Device token registered successfully', result);
   } catch (error) {
@@ -53,6 +55,16 @@ export const markAllNotificationsRead = async (req, res) => {
     return ok(res, 'All notifications marked as read', result);
   } catch (error) {
     return serverError(res, 'Failed to mark notifications read', error);
+  }
+};
+
+export const clearAllNotifications = async (req, res) => {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const result = await notifService.clearAllNotifications(userId);
+    return ok(res, 'All notifications cleared', result);
+  } catch (error) {
+    return serverError(res, 'Failed to clear notifications', error);
   }
 };
 

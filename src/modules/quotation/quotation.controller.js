@@ -10,12 +10,13 @@ export const getQuotations = async (req, res) => {
       return badRequest(res, queryErr.details.map(d => d.message).join(', '));
     }
 
-    const { status, customerId, leadId, branchId, page = 1, limit = 50 } = req.query;
+    const { status, customerId, leadId, branchId, search, page = 1, limit = 50 } = req.query;
     const result = await quotationService.fetchQuotations({
       status,
       customerId,
       leadId,
       branchId,
+      search,
       page,
       limit,
       user: req.user
@@ -99,5 +100,21 @@ export const deleteQuotation = async (req, res) => {
   } catch (error) {
     if (error.statusCode === 404) return notFound(res, error.message);
     return serverError(res, 'Failed to delete quotation', error);
+  }
+};
+
+export const emailQuotation = async (req, res) => {
+  try {
+    const { error: paramErr } = idParamSchema.validate(req.params, { abortEarly: false });
+    if (paramErr) {
+      return badRequest(res, paramErr.details.map(d => d.message).join(', '));
+    }
+
+    const result = await quotationService.emailQuotationToClient(req.params.id, req.body, req.user);
+    return ok(res, `Quotation emailed to ${result.sentTo}`, result);
+  } catch (error) {
+    if (error.statusCode === 400) return badRequest(res, error.message);
+    if (error.statusCode === 404) return notFound(res, error.message);
+    return serverError(res, 'Failed to email quotation', error);
   }
 };

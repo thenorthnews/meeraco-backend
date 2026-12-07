@@ -9,6 +9,11 @@ node_modules/
 *.env
 !.env.example
 
+# Firebase Service Account Private Keys (NEVER commit to Git)
+firebase-service-account.json
+*firebase-adminsdk*.json
+*service-account*.json
+
 # User uploads & static media (Images, logos, quotation PDFs)
 public/uploads/*
 !public/uploads/.gitkeep

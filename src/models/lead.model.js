@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { applyTitleCaseToDoc, applyTitleCaseToUpdate } from '../helpers/format.helper.js';
 
 const sanitizeObjectId = v => {
   if (!v) return null;
@@ -37,6 +38,7 @@ const leadSchema = new mongoose.Schema({
   status: { type: String, enum: ['Open', 'Active', 'Inactive', 'Converted', 'Closed'], default: 'Active' },
   active: { type: Boolean, default: true },
   lossReason: { type: String, default: null },
+  contactedReason: { type: String, default: null },
 
   productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null, set: sanitizeObjectId },
   kva: { type: Number, default: null },
@@ -50,7 +52,7 @@ const leadSchema = new mongoose.Schema({
   createdById: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, set: sanitizeObjectId },  // Creator
   customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null, set: sanitizeObjectId }, // Linked customer when won
 
-  // Quotation Management & Status Tracking (Sales Manager / Executive Workflow)
+  // Quotation Management & Status Tracking (Linked to Quotation model)
   quotationStatus: {
     type: String,
     enum: ['None', 'Draft', 'Pending Approval', 'Approved', 'Rejected', 'Sent', 'Accepted'],
@@ -58,12 +60,6 @@ const leadSchema = new mongoose.Schema({
   },
   quotationNumber: { type: String, default: null },
   quotationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Quotation', default: null, set: sanitizeObjectId },
-  quotationApprovedAt: { type: Date, default: null },
-  quotationApprovedBy: { type: String, default: null },
-  quotationApprovedById: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, set: sanitizeObjectId },
-  quotationRejectedAt: { type: Date, default: null },
-  quotationRejectedBy: { type: String, default: null },
-  quotationRejectionReason: { type: String, default: null },
 
   notes: [leadNoteSchema],
   stageHistory: [stageHistorySchema]
@@ -73,6 +69,16 @@ const leadSchema = new mongoose.Schema({
 
 leadSchema.index({ name: 'text', company: 'text', phone: 'text', email: 'text', leadNumber: 'text' });
 leadSchema.index({ stage: 1, branchId: 1, assignedToId: 1, createdAt: -1 });
+
+const LEAD_TITLE_FIELDS = ['name', 'company', 'city', 'state', 'district', 'siteLocation'];
+
+leadSchema.pre('save', async function () {
+  await applyTitleCaseToDoc(this, LEAD_TITLE_FIELDS);
+});
+
+leadSchema.pre('findOneAndUpdate', async function () {
+  await applyTitleCaseToUpdate(this.getUpdate(), LEAD_TITLE_FIELDS);
+});
 
 const Lead = mongoose.models.Lead || mongoose.model('Lead', leadSchema);
 

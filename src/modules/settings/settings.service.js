@@ -1,51 +1,64 @@
 import mongoose from 'mongoose';
-import { SuperAdmin, GeneralSetting, LeadMaster, AssignmentRule, Branch, User } from '../../models/index.js';
+import { GeneralSetting, LeadMaster, AssignmentRule, Branch, User, Product } from '../../models/index.js';
+import { invalidateFormatSettingCache } from '../../helpers/format.helper.js';
 
 export const fetchCompanyProfile = async () => {
-  return await SuperAdmin.findOne().lean();
+  return await GeneralSetting.findOne().lean();
 };
 
 export const saveCompanyProfile = async (data) => {
-  return await SuperAdmin.findOneAndUpdate(
+  const res = await GeneralSetting.findOneAndUpdate(
     {},
     { $set: data },
     { new: true, upsert: true }
   ).lean();
+  invalidateFormatSettingCache();
+  return res;
 };
 
 export const fetchGeneralSettings = async () => {
-  const [general, superAdmin] = await Promise.all([
-    GeneralSetting.findOne().lean(),
-    SuperAdmin.findOne().lean()
-  ]);
+  const general = await GeneralSetting.findOne().lean();
 
   return {
-    companyName: superAdmin?.organizationName || general?.companyName || 'Meeraco Power Systems Pvt Ltd',
-    registeredAddress: superAdmin?.registeredAddress || general?.registeredAddress || 'Plot 42, Okhla Industrial Area Phase 2',
-    gstin: superAdmin?.gstin || general?.gstin || '07AABCM1234C1Z5',
-    logo: superAdmin?.logoUrl || general?.logoUrl || '/logo-full.png',
-    logoUrl: superAdmin?.logoUrl || general?.logoUrl || '/logo-full.png'
+    companyName: general?.companyName || 'Meeraco Power Systems Pvt Ltd',
+    companyPhone: general?.companyPhone || '',
+    companyEmail: general?.companyEmail || '',
+    registeredAddress: general?.registeredAddress || 'Plot 42, Okhla Industrial Area Phase 2',
+    gstin: general?.gstin || '',
+    defaultGstPct: typeof general?.defaultGstPct === 'number' ? general.defaultGstPct : 18,
+    autoCapitalizeNames: general ? general.autoCapitalizeNames !== false : true,
+    logo: general?.logoUrl || general?.logo || '/logo-full.png',
+    logoUrl: general?.logoUrl || general?.logo || '/logo-full.png'
   };
 };
 
 export const saveGeneralSettings = async (data) => {
-  const superAdminUpdate = {};
-  if (data.companyName) superAdminUpdate.organizationName = data.companyName;
-  if (data.registeredAddress) superAdminUpdate.registeredAddress = data.registeredAddress;
-  if (data.gstin) superAdminUpdate.gstin = data.gstin;
-  if (data.logoUrl || data.logo) superAdminUpdate.logoUrl = data.logoUrl || data.logo;
+  const updatePayload = { ...data };
+  if (typeof data.defaultGstPct !== 'undefined') {
+    updatePayload.defaultGstPct = Number(data.defaultGstPct);
+    try {
+      await Product.updateMany({}, { $set: { gstPct: updatePayload.defaultGstPct } });
+    } catch (err) {
+      console.warn('Product GST sync note:', err.message);
+    }
+  }
 
-  const [updatedSuperAdmin] = await Promise.all([
-    SuperAdmin.findOneAndUpdate({}, { $set: superAdminUpdate }, { new: true, upsert: true }).lean(),
-    GeneralSetting.findOneAndUpdate({}, { $set: data }, { new: true, upsert: true }).lean()
-  ]);
+  const updatedGeneral = await GeneralSetting.findOneAndUpdate(
+    {},
+    { $set: updatePayload },
+    { new: true, upsert: true }
+  ).lean();
+  invalidateFormatSettingCache();
 
   return {
-    companyName: updatedSuperAdmin.organizationName,
-    registeredAddress: updatedSuperAdmin.registeredAddress,
-    gstin: updatedSuperAdmin.gstin,
-    logo: updatedSuperAdmin.logoUrl,
-    logoUrl: updatedSuperAdmin.logoUrl
+    companyName: updatedGeneral?.companyName || data.companyName || 'Meeraco Power Systems Pvt Ltd',
+    companyPhone: updatedGeneral?.companyPhone ?? data.companyPhone ?? '',
+    companyEmail: updatedGeneral?.companyEmail ?? data.companyEmail ?? '',
+    registeredAddress: updatedGeneral?.registeredAddress || data.registeredAddress || 'Plot 42, Okhla Industrial Area Phase 2',
+    gstin: updatedGeneral?.gstin || data.gstin || '',
+    defaultGstPct: typeof updatedGeneral?.defaultGstPct === 'number' ? updatedGeneral.defaultGstPct : 18,
+    logo: updatedGeneral?.logoUrl || data.logoUrl || data.logo || '/logo-full.png',
+    logoUrl: updatedGeneral?.logoUrl || data.logoUrl || data.logo || '/logo-full.png'
   };
 };
 

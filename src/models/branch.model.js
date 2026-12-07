@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { applyTitleCaseToDoc, applyTitleCaseToUpdate } from '../helpers/format.helper.js';
 
 const branchSchema = new mongoose.Schema({
   name: {
@@ -22,6 +23,16 @@ const branchSchema = new mongoose.Schema({
   active: { type: Boolean, default: true }
 }, {
   timestamps: true
+});
+
+const BRANCH_TITLE_FIELDS = ['name', 'city', 'state', 'address'];
+
+branchSchema.pre('save', async function () {
+  await applyTitleCaseToDoc(this, BRANCH_TITLE_FIELDS);
+});
+
+branchSchema.pre('findOneAndUpdate', async function () {
+  await applyTitleCaseToUpdate(this.getUpdate(), BRANCH_TITLE_FIELDS);
 });
 
 const Branch = mongoose.models.Branch || mongoose.model('Branch', branchSchema);

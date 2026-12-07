@@ -26,6 +26,10 @@ const quotationSchema = new mongoose.Schema({
   validityDays: { type: Number, default: 30 },
   deliveryTimeline: { type: String, default: '' },
   paymentTerms: { type: String, default: '' },
+  siteLoadCalculation: { type: String, default: '' },
+  loadPhase: { type: String, default: '' },
+  suggestedKva: { type: String, default: '' },
+  finalisedKva: { type: String, default: '' },
   revisions: [{
     revision: { type: Number, default: 0 },
     subtotal: { type: Number, default: 0 },

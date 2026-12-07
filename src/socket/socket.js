@@ -12,7 +12,7 @@ export const initSocket = (httpServer) => {
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
     },
-    transports: ['websocket', 'polling'],
+    transports: ['polling', 'websocket'],
     pingTimeout: 60000,
     pingInterval: 25000
   });
@@ -35,14 +35,26 @@ export const initSocket = (httpServer) => {
     if (branchId) socket.join(`branch:${branchId}`);
     socket.join('broadcast');
 
-    console.log(`🔌 Socket connected: ${socket.id} (User: ${userId || 'guest'}, Role: ${roleName || roleId || 'none'})`);
+    console.log(`🔌 Socket connected: ${socket.id} (User: ${userId || 'guest'}, Role: ${roleName || roleId || 'none'}, Transport: ${socket.conn?.transport?.name || 'unknown'})`);
+
+    socket.conn?.on('upgrade', (transport) => {
+      console.log(`⬆️ [Socket] Transport upgraded: socket=${socket.id} transport=${transport?.name}`);
+    });
+
+    socket.conn?.on('close', (reason) => {
+      console.log(`🔻 [Socket] Engine closed: socket=${socket.id} user=${socket.data?.userId || userId || 'guest'} reason=${reason}`);
+    });
 
     // Dynamic join event
     socket.on('join_rooms', (data = {}) => {
-      if (data.userId) socket.join(`user:${data.userId}`);
+      if (data.userId) {
+        socket.join(`user:${data.userId}`);
+        socket.data.userId = data.userId;
+      }
       if (data.roleId) socket.join(`role:${data.roleId}`);
       if (data.roleName) socket.join(`role_name:${data.roleName.trim().toLowerCase()}`);
       if (data.branchId) socket.join(`branch:${data.branchId}`);
+      console.log(`🔌 [Socket] join_rooms: socket=${socket.id} user=${data.userId || 'none'} role=${data.roleName || data.roleId || 'none'} branch=${data.branchId || 'none'}`);
     });
 
     // Real-time Lead Stage Live Sync across sales team
@@ -57,8 +69,12 @@ export const initSocket = (httpServer) => {
       if (data?.quote) socket.broadcast.emit('quotation:updated', data.quote);
     });
 
-    socket.on('disconnect', () => {
-      // disconnected
+    socket.on('error', (err) => {
+      console.error(`❌ [Socket] Error: socket=${socket.id} user=${socket.data?.userId || userId || 'guest'} err=${err?.message || err}`);
+    });
+
+    socket.on('disconnect', (reason) => {
+      console.log(`🔌 [Socket] Disconnected: socket=${socket.id} user=${socket.data?.userId || userId || 'guest'} reason=${reason}`);
     });
   });
 

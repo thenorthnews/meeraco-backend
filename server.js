@@ -3,6 +3,7 @@ import app from './src/app.js';
 import connectDB from './src/config/db.js';
 import mongoose from 'mongoose';
 import { initSocket } from './src/socket/socket.js';
+import { startFollowUpReminderJob, stopFollowUpReminderJob } from './src/jobs/followUpReminder.job.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -15,6 +16,9 @@ async function startServer() {
     const httpServer = http.createServer(app);
     initSocket(httpServer);
 
+    // Start Follow-up Reminder Cron Job (30 min & 2 min before follow-up)
+    startFollowUpReminderJob();
+
     // 3. Start Listening on all interfaces (IPv4/IPv6 & localhost)
     const server = httpServer.listen(PORT, '0.0.0.0', () => {
       console.log(`🚀 Meeraco CRM Backend running on http://localhost:${PORT}`);
@@ -26,6 +30,7 @@ async function startServer() {
     // Graceful Shutdown
     const shutdown = async () => {
       console.log('\nStopping server gracefully...');
+      stopFollowUpReminderJob();
       server.close(async () => {
         await mongoose.disconnect();
         console.log('MongoDB disconnected. Exiting.');

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Customer, Branch, User, SuperAdmin, Quotation, Lead } from '../../models/index.js';
+import { Customer, Branch, User, Quotation, Lead } from '../../models/index.js';
 import { emitCustomerCreated, emitCustomerUpdated, emitCustomerDeleted } from '../../socket/socket.js';
 
 /**
@@ -10,28 +10,81 @@ const enrichCustomerProducts = async (customerDoc) => {
   try {
     const custId = customerDoc._id;
     const custNum = customerDoc.customerNumber;
-    const compName = (customerDoc.companyName || customerDoc.name || '').trim();
+    const norm10 = v => {
+      const d = String(v || '').replace(/\D/g, '');
+      return d.length >= 10 ? d.slice(-10) : d;
+    };
+    const custPhones = Array.from(new Set([
+      norm10(customerDoc.phone),
+      norm10(customerDoc.mobile),
+      ...((customerDoc.contacts || []).flatMap(ct => [norm10(ct?.mobile), norm10(ct?.phone)]))
+    ].filter(Boolean)));
 
-    // Find all leads associated with this customer
+    // Find all leads associated with this customer by customerId (ObjectId) or phone number
     const leads = await Lead.find({
       $or: [
         { customerId: custId },
-        ...(compName ? [{ company: new RegExp(`^${compName}$`, 'i') }] : [])
+        ...(custPhones.length > 0 ? [{ phone: { $in: custPhones } }] : [])
       ]
-    }).select('_id name company').lean();
+    })
+      .select('_id leadNumber name company phone email city district state stage priority kva quantity estimatedValue value customerId productId assignedTo assignedToId assignedBy assignedById branchId createdAt updatedAt')
+      .populate('productId', 'name kva code basePrice price kind')
+      .populate('assignedToId', 'name')
+      .populate('assignedById', 'name')
+      .populate('branchId', 'name code')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    customerDoc.leads = leads.map(l => ({
+      _id: l._id.toString(),
+      leadNumber: l.leadNumber || '',
+      name: l.name || '',
+      company: l.company || '',
+      phone: l.phone || '',
+      email: l.email || '',
+      city: l.city || '',
+      district: l.district || '',
+      state: l.state || '',
+      stage: l.stage || 'New',
+      priority: l.priority || 'Warm',
+      kva: l.kva ?? null,
+      quantity: l.quantity ?? 1,
+      estimatedValue: l.estimatedValue ?? l.value ?? 0,
+      value: l.value ?? l.estimatedValue ?? 0,
+      customerId: l.customerId ? l.customerId.toString() : null,
+      product: l.productId && typeof l.productId === 'object' ? {
+        _id: l.productId._id.toString(),
+        name: l.productId.name || '',
+        kva: l.productId.kva ?? l.kva ?? null,
+        code: l.productId.code || '',
+        price: l.productId.price ?? l.productId.basePrice ?? 0,
+        kind: l.productId.kind || ''
+      } : null,
+      assignedTo: l.assignedToId?.name || l.assignedTo || '',
+      assignedToId: l.assignedToId?._id?.toString() || (l.assignedToId ? String(l.assignedToId) : null),
+      assignedBy: l.assignedById?.name || l.assignedBy || '',
+      assignedById: l.assignedById?._id?.toString() || (l.assignedById ? String(l.assignedById) : null),
+      branchId: l.branchId?._id?.toString() || (l.branchId ? String(l.branchId) : null),
+      branchName: l.branchId?.name || '',
+      createdAt: l.createdAt,
+      updatedAt: l.updatedAt
+    }));
 
     const leadIds = leads.map(l => l._id);
 
     // Find all quotations for this customer or associated leads
     const quotes = await Quotation.find({
-      $or: [
-        { customerId: custId },
-        { customerNumber: custNum },
-        ...(leadIds.length > 0 ? [{ leadId: { $in: leadIds } }] : [])
-      ],
-      $or: [
-        { status: { $in: ['Accepted', 'Won', 'Sent', 'Approved'] } },
-        { approvalStatus: 'Approved' }
+      $and: [
+        {
+          $or: [
+            { customerId: custId },
+            ...(custNum ? [{ customerNumber: custNum }] : []),
+            ...(leadIds.length > 0 ? [{ leadId: { $in: leadIds } }] : [])
+          ]
+        },
+        {
+          status: { $in: ['Accepted', 'Won'] }
+        }
       ]
     }).lean();
 
@@ -92,9 +145,9 @@ const resolveUserObjectId = async (ownerId) => {
   if (!ownerId) return null;
   if (mongoose.isValidObjectId(ownerId)) return ownerId;
 
-  if (ownerId === 'U0' || ownerId === 'super_admin') {
-    const sa = await SuperAdmin.findOne();
-    return sa ? sa._id : null;
+  if (ownerId === 'U0' || ownerId === 'super_admin' || ownerId === 'admin') {
+    const adminUser = await User.findOne({ email: 'owner@meeraco.demo' });
+    return adminUser ? adminUser._id : null;
   }
   const user = await User.findOne({ $or: [{ email: ownerId }, { name: new RegExp(ownerId, 'i') }] });
   return user ? user._id : null;
@@ -148,7 +201,8 @@ const formatCustomer = (c) => {
       notes: p.notes || '',
       isFromQuote: Boolean(p.isFromQuote)
     })),
-    leadsCount: c.leadsCount ?? 0,
+    leadsCount: Array.isArray(c.leads) ? c.leads.length : (c.leadsCount ?? 0),
+    ...(Array.isArray(c.leads) ? { leads: c.leads } : {}),
     wonCount: c.wonCount ?? 0,
     wonValue: c.wonValue ?? 0,
     source: c.source || (c.wonCount > 0 ? 'Won deal' : 'Manual'),
@@ -300,15 +354,24 @@ export const fetchCustomers = async ({ branchId, status, search, page = 1, limit
     try {
       const custIds = rawCustomers.map(c => c._id);
       const custNumbers = rawCustomers.map(c => c.customerNumber).filter(Boolean);
-      const compNames = rawCustomers.map(c => (c.companyName || c.name || '').trim()).filter(Boolean);
+      const norm10 = v => {
+        const d = String(v || '').replace(/\D/g, '');
+        return d.length >= 10 ? d.slice(-10) : d;
+      };
+      const allCustPhones = Array.from(new Set(
+        rawCustomers.flatMap(c => [
+          norm10(c.phone),
+          norm10(c.mobile),
+          ...((c.contacts || []).flatMap(ct => [norm10(ct?.mobile), norm10(ct?.phone)]))
+        ]).filter(Boolean)
+      ));
 
       const leads = await Lead.find({
         $or: [
           { customerId: { $in: custIds } },
-          { customerId: { $in: custNumbers } },
-          { company: { $in: compNames.map(n => new RegExp(`^${n}$`, 'i')) } }
+          ...(allCustPhones.length > 0 ? [{ phone: { $in: allCustPhones } }] : [])
         ]
-      }).select('_id customerId company stage estimatedValue value quotationId').lean();
+      }).select('_id customerId company phone stage estimatedValue value quotationId').lean();
 
       const leadIds = leads.map(l => l._id);
 
@@ -323,12 +386,16 @@ export const fetchCustomers = async ({ branchId, status, search, page = 1, limit
       rawCustomers.forEach(c => {
         const cIdStr = c._id.toString();
         const cNum = c.customerNumber;
-        const cNameLower = (c.companyName || c.name || '').trim().toLowerCase();
+        const cPhones = new Set([
+          norm10(c.phone),
+          norm10(c.mobile),
+          ...((c.contacts || []).flatMap(ct => [norm10(ct?.mobile), norm10(ct?.phone)]))
+        ].filter(Boolean));
 
         const matchedLeads = leads.filter(l => {
           const lCustId = String(l.customerId || '');
-          const lComp = (l.company || '').trim().toLowerCase();
-          return lCustId === cIdStr || (cNum && lCustId === cNum) || (cNameLower && lComp === cNameLower);
+          const lPhone = norm10(l.phone);
+          return lCustId === cIdStr || (cNum && lCustId === cNum) || (lPhone && cPhones.has(lPhone));
         });
 
         const matchedLeadIds = new Set(matchedLeads.map(l => l._id.toString()));

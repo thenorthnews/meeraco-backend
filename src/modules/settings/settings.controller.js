@@ -11,23 +11,37 @@ const __dirname = path.dirname(__filename);
 
 export const uploadLogo = async (req, res) => {
   try {
-    const { image, filename } = req.body;
-    if (!image) {
-      return badRequest(res, 'Image data is required');
-    }
+    const uploadedFile = req.file
+      || req.files?.logo?.[0]
+      || req.files?.image?.[0]
+      || req.files?.file?.[0];
 
     let ext = 'png';
-    let base64Data = image;
-    if (image.startsWith('data:')) {
-      const match = image.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
-      if (match) {
-        ext = match[1] === 'jpeg' ? 'jpg' : match[1];
-        base64Data = match[2];
+    let buffer = null;
+
+    if (uploadedFile && uploadedFile.buffer) {
+      const origExt = path.extname(uploadedFile.originalname || '').replace('.', '').toLowerCase();
+      const mimeExt = (uploadedFile.mimetype || '').split('/')[1]?.replace('jpeg', 'jpg').replace('+xml', '') || '';
+      ext = origExt || mimeExt || 'png';
+      buffer = uploadedFile.buffer;
+    } else {
+      const { image } = req.body || {};
+      if (!image) {
+        return badRequest(res, 'Logo file or image data is required');
       }
+
+      let base64Data = image;
+      if (image.startsWith('data:')) {
+        const match = image.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+        if (match) {
+          ext = match[1] === 'jpeg' ? 'jpg' : match[1];
+          base64Data = match[2];
+        }
+      }
+      buffer = Buffer.from(base64Data, 'base64');
     }
 
     const cleanFilename = `logo-${Date.now()}.${ext}`;
-    const buffer = Buffer.from(base64Data, 'base64');
 
     // 1. Save to Backend public/uploads
     const backendUploads = path.join(__dirname, '../../../public/uploads');

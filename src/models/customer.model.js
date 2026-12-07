@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { applyTitleCaseToDoc, applyTitleCaseToUpdate, capitalizeWords, isAutoCapitalizeEnabled } from '../helpers/format.helper.js';
 
 const contactSubSchema = new mongoose.Schema({
   name: { type: String, default: '' },
@@ -45,6 +46,23 @@ const customerSchema = new mongoose.Schema({
   timestamps: true,
   toJSON: { virtuals: true },
   toObject: { virtuals: true }
+});
+
+const CUSTOMER_TITLE_FIELDS = ['name', 'companyName', 'city', 'district', 'state', 'billingAddress', 'siteAddresses'];
+
+customerSchema.pre('save', async function () {
+  await applyTitleCaseToDoc(this, CUSTOMER_TITLE_FIELDS);
+  if (Array.isArray(this.contacts) && this.contacts.length && await isAutoCapitalizeEnabled()) {
+    this.contacts.forEach(c => {
+      if (c && typeof c.name === 'string' && c.name.trim()) {
+        c.name = capitalizeWords(c.name);
+      }
+    });
+  }
+});
+
+customerSchema.pre('findOneAndUpdate', async function () {
+  await applyTitleCaseToUpdate(this.getUpdate(), CUSTOMER_TITLE_FIELDS);
 });
 
 const Customer = mongoose.models.Customer || mongoose.model('Customer', customerSchema);

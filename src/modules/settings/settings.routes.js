@@ -1,13 +1,27 @@
 import { Router } from 'express';
+import multer from 'multer';
 import * as settingsController from './settings.controller.js';
 import { authenticate } from '../../middleware/auth.js';
 import { checkPermission } from '../../middleware/checkPermission.js';
 
 const router = Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }
+});
 
 router.use(authenticate);
 
-router.post('/upload-logo', checkPermission('general_settings', 'edit'), settingsController.uploadLogo);
+router.post(
+  '/upload-logo',
+  checkPermission('general_settings', 'edit'),
+  upload.fields([
+    { name: 'logo', maxCount: 1 },
+    { name: 'image', maxCount: 1 },
+    { name: 'file', maxCount: 1 }
+  ]),
+  settingsController.uploadLogo
+);
 
 router.get('/company', checkPermission('general_settings', 'view'), settingsController.getCompanyProfile);
 router.put('/company', checkPermission('general_settings', 'edit'), settingsController.updateCompanyProfile);

@@ -9,7 +9,6 @@ export const createUserSchema = Joi.object({
     'string.email': 'Valid email is required',
     'any.required': 'Email is required'
   }),
-  password: Joi.string().min(6).max(100).default('meeraco@123'),
   mobile: Joi.string().allow('', null),
   phone: Joi.string().allow('', null),
   roleId: Joi.string().required().messages({
@@ -19,8 +18,7 @@ export const createUserSchema = Joi.object({
   branchId: Joi.string().allow('', null),
   managerId: Joi.string().allow('', null),
   districts: Joi.array().items(Joi.string()).allow(null),
-  active: Joi.boolean().default(true),
-  mobileAccess: Joi.boolean().default(true)
+  active: Joi.boolean().default(true)
 });
 
 export const updateUserSchema = Joi.object({
@@ -33,9 +31,7 @@ export const updateUserSchema = Joi.object({
   branchId: Joi.string().allow('', null),
   managerId: Joi.string().allow('', null),
   districts: Joi.array().items(Joi.string()).allow(null),
-  active: Joi.boolean(),
-  mobileAccess: Joi.boolean(),
-  password: Joi.string().min(6).allow('', null)
+  active: Joi.boolean()
 }).min(1);
 
 export const setUserStatusSchema = Joi.object({

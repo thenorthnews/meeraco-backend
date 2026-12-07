@@ -11,10 +11,15 @@ export const updateGeneralSettingsSchema = Joi.object({
     'string.min': 'Registered address must be at least 5 characters'
   }),
   headOfficeAddress: Joi.string().allow('', null),
-  gstin: Joi.string().trim().pattern(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/).messages({
-    'string.empty': 'GSTIN is required',
-    'string.pattern.base': 'Enter a valid 15-character GSTIN (e.g. 07AABCM1234C1Z5)'
+  companyPhone: Joi.string().trim().pattern(/^\d{10}$/).allow('', null).optional().messages({
+    'string.pattern.base': 'Company official phone number must be a valid 10-digit number'
   }),
+  companyEmail: Joi.string().trim().email({ tlds: { allow: false } }).allow('', null).optional().messages({
+    'string.email': 'Company official email must be a valid email address'
+  }),
+  gstin: Joi.string().trim().allow('', null).optional(),
+  defaultGstPct: Joi.number().min(0).max(28).optional(),
+  autoCapitalizeNames: Joi.boolean().optional(),
   pan: Joi.string().allow('', null),
   cin: Joi.string().allow('', null),
   logoUrl: Joi.string().allow('', null),

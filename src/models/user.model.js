@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { applyTitleCaseToDoc, applyTitleCaseToUpdate } from '../helpers/format.helper.js';
 
 const userSchema = new mongoose.Schema({
   name: {
@@ -12,10 +13,6 @@ const userSchema = new mongoose.Schema({
     unique: true,
     lowercase: true,
     trim: true
-  },
-  password: {
-    type: String,
-    required: [true, 'Password is required']
   },
   mobile: {
     type: String,
@@ -47,18 +44,6 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: true // Active toggle switch in UI
   },
-  mobileAccess: {
-    type: Boolean,
-    default: true
-  },
-  resetToken: {
-    type: String,
-    default: null
-  },
-  resetTokenExpiry: {
-    type: Date,
-    default: null
-  },
   otp: {
     type: String,
     default: null
@@ -71,23 +56,25 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
-  deviceToken: {
-    type: String,
-    default: null,
-    trim: true
-  },
-  deviceType: {
-    type: String,
-    default: 'web',
-    trim: true
-  },
-  fcmToken: {
-    type: String,
-    default: null,
-    trim: true
-  }
+  deviceTokens: [{
+    deviceId: { type: String, default: null, trim: true },
+    token: { type: String, required: true, trim: true },
+    platform: { type: String, enum: ['web', 'android', 'ios'], default: 'web', trim: true },
+    pushNotification: { type: Boolean, default: true },
+    updatedAt: { type: Date, default: Date.now }
+  }]
 }, {
   timestamps: true
+});
+
+const USER_TITLE_FIELDS = ['name', 'districts'];
+
+userSchema.pre('save', async function () {
+  await applyTitleCaseToDoc(this, USER_TITLE_FIELDS);
+});
+
+userSchema.pre('findOneAndUpdate', async function () {
+  await applyTitleCaseToUpdate(this.getUpdate(), USER_TITLE_FIELDS);
 });
 
 const User = mongoose.models.User || mongoose.model('User', userSchema);

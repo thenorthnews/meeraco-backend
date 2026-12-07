@@ -4,10 +4,12 @@ import { createProductSchema, updateProductSchema } from './product.validation.j
 
 export const getProducts = async (req, res) => {
   try {
-    const { kind, active, search, q, page = 1, limit = 10, sort = 'kva', dir = 1 } = req.query;
+    const { kind, active, kvaRange, phase, search, q, page = 1, limit = 10, sort = 'kva', dir = 1 } = req.query;
     const result = await productService.fetchProducts({
       kind,
       active,
+      kvaRange,
+      phase,
       search: search || q,
       page,
       limit,

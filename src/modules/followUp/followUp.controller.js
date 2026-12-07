@@ -4,13 +4,15 @@ import { createFollowUpSchema, updateFollowUpSchema, completeFollowUpSchema } fr
 
 export const getFollowUps = async (req, res) => {
   try {
-    const { leadId, status, page, limit, search, type } = req.query;
-    console.log("🚀 ~ getFollowUps ~ status:", status);
-    console.log("🚀 ~ getFollowUps ~ leadId:", leadId);
-    console.log("🚀 ~ getFollowUps ~ page:", page, "limit:", limit);
+    const { leadId, status, range, scope, branchId, startDate, endDate, page, limit, search, type } = req.query;
     const result = await followUpService.fetchFollowUps({
       leadId,
       status,
+      range,
+      scope,
+      branchId,
+      startDate,
+      endDate,
       page: page !== undefined ? Number(page) : undefined,
       limit: limit !== undefined ? Number(limit) : undefined,
       search,

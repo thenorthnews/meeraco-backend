@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getQuotations, getQuotationById, createQuotation, updateQuotation, updateQuotationStatus, deleteQuotation } from './quotation.controller.js';
+import { getQuotations, getQuotationById, createQuotation, updateQuotation, updateQuotationStatus, deleteQuotation, emailQuotation } from './quotation.controller.js';
 import { authenticate } from '../../middleware/auth.js';
 import { checkPermission } from '../../middleware/checkPermission.js';
 
@@ -12,6 +12,7 @@ router.get('/:id', checkPermission('quotations', 'view'), getQuotationById);
 router.post('/', checkPermission('quotations', 'create'), createQuotation);
 router.put('/:id', checkPermission('quotations', 'edit'), updateQuotation);
 router.patch('/:id/status', checkPermission('quotations', 'edit'), updateQuotationStatus);
+router.post('/:id/email', checkPermission('quotations', 'view'), emailQuotation);
 router.delete('/:id', checkPermission('quotations', 'delete'), deleteQuotation);
 
 export default router;

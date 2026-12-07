@@ -1,143 +1,97 @@
 import mongoose from 'mongoose';
 import { FollowUp, Lead, User } from '../../models/index.js';
 import { recordActivity } from '../lead/lead.service.js';
-import { sendNotification } from '../notification/notification.service.js';
+import { notifyEvent, NOTIFICATION_TYPE } from '../notification/notification.service.js';
+import {
+  getIstDateBoundaries,
+  buildFollowUpScopeFilter,
+  buildFollowUpDateCondition,
+  classifyFollowUpBucket,
+  summarizeFollowUps
+} from './followUp.helper.js';
 
 export const fetchFollowUps = async ({
   leadId,
   status,
+  range = 'all',
+  scope,
+  branchId,
+  startDate,
+  endDate,
   page,
   limit,
   search,
   type,
   user = null
 }) => {
-  const andConditions = [];
-
-  if (leadId && mongoose.Types.ObjectId.isValid(leadId)) {
-    andConditions.push({ leadId });
-  }
-
-  if (type) {
-    andConditions.push({ type });
-  }
-
   const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  const istToday = getIstDateBoundaries('today');
+  const istRange = getIstDateBoundaries(range, { startDate, endDate });
 
-  let sort = { followUpAt: 1 };
-
-  if (status) {
-    const s = String(status).toLowerCase().trim();
-
-    if (s === 'today') {
-      andConditions.push({
-        status: { $ne: 'Completed' },
-        doneAt: null,
-        followUpAt: { $gte: startOfToday, $lte: endOfToday }
-      });
-    } else if (s === 'upcoming') {
-      andConditions.push({
-        status: { $ne: 'Completed' },
-        doneAt: null,
-        followUpAt: { $gt: endOfToday }
-      });
-    } else if (s === 'overdue') {
-      andConditions.push({
-        status: { $ne: 'Completed' },
-        doneAt: null,
-        followUpAt: { $lt: startOfToday }
-      });
-    } else if (s === 'completed' || s === 'done') {
-      andConditions.push({
-        $or: [{ status: 'Completed' }, { doneAt: { $ne: null } }]
-      });
-      sort = { doneAt: -1, updatedAt: -1, followUpAt: -1 };
-    } else if (s !== 'all') {
-      andConditions.push({ status });
-    }
-  }
-
-  if (search && search.trim()) {
-    const term = search.trim();
-    andConditions.push({
-      $or: [
-        { title: { $regex: term, $options: 'i' } },
-        { followNotes: { $regex: term, $options: 'i' } },
-        { notes: { $regex: term, $options: 'i' } }
-      ]
-    });
-  }
-
-  const finalQuery = andConditions.length > 0 ? { $and: andConditions } : {};
-
-  // Build base condition without status to calculate counts for all tabs
-  const baseFilter = [];
-  if (leadId && mongoose.Types.ObjectId.isValid(leadId)) baseFilter.push({ leadId });
+  const baseFilter = await buildFollowUpScopeFilter({ user, scope, branchId, leadId });
   if (type) baseFilter.push({ type });
+  const dateCond = buildFollowUpDateCondition(istRange);
+  if (dateCond) {
+    baseFilter.push(dateCond);
+  }
   if (search && search.trim()) {
     const term = search.trim();
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rx = new RegExp(escaped, 'i');
+    const matchedLeads = await Lead.find({
+      $or: [
+        { name: rx },
+        { company: rx },
+        { phone: rx },
+        { leadNumber: rx }
+      ]
+    }).select('_id').lean();
+    const matchedLeadIds = matchedLeads.map(l => l._id);
+
     baseFilter.push({
       $or: [
-        { title: { $regex: term, $options: 'i' } },
-        { followNotes: { $regex: term, $options: 'i' } },
-        { notes: { $regex: term, $options: 'i' } }
+        { title: rx },
+        { followNotes: rx },
+        { notes: rx },
+        { type: rx },
+        ...(matchedLeadIds.length ? [{ leadId: { $in: matchedLeadIds } }] : [])
       ]
     });
   }
 
-  // Build tab query helper matching finalQuery pattern exactly for accurate counts
-  const makeTabQuery = (tabConditions) => {
-    const list = [...baseFilter, ...tabConditions];
-    return list.length > 0 ? { $and: list } : {};
-  };
+  const baseQuery = baseFilter.length > 0 ? { $and: baseFilter } : {};
+  const s = status ? String(status).trim().toLowerCase() : '';
+  const isDoneFilter = s === 'completed' || s === 'done';
+  const sort = isDoneFilter ? { doneAt: -1, updatedAt: -1, followUpAt: -1 } : { followUpAt: 1 };
 
-  const [total, todayCount, upcomingCount, overdueCount, completedCount] = await Promise.all([
-    FollowUp.countDocuments(finalQuery),
-    FollowUp.countDocuments(makeTabQuery([
-      { status: { $ne: 'Completed' } },
-      { doneAt: null },
-      { followUpAt: { $gte: startOfToday, $lte: endOfToday } }
-    ])),
-    FollowUp.countDocuments(makeTabQuery([
-      { status: { $ne: 'Completed' } },
-      { doneAt: null },
-      { followUpAt: { $gt: endOfToday } }
-    ])),
-    FollowUp.countDocuments(makeTabQuery([
-      { status: { $ne: 'Completed' } },
-      { doneAt: null },
-      { followUpAt: { $lt: startOfToday } }
-    ])),
-    FollowUp.countDocuments(makeTabQuery([
-      { $or: [{ status: 'Completed' }, { doneAt: { $ne: null } }] }
-    ]))
-  ]);
-
-  const tabCounts = {
-    today: todayCount,
-    upcoming: upcomingCount,
-    overdue: overdueCount,
-    done: completedCount
-  };
-
-  let mongooseQuery = FollowUp.find(finalQuery)
+  // Fetch matching set in server-controlled order so counts and list share the exact same rule
+  const allMatching = await FollowUp.find(baseQuery)
     .populate({
       path: 'leadId',
       select: 'name company phone city state stage assignedToId ownerId',
       populate: { path: 'assignedToId', select: 'name' }
     })
-    .sort(sort);
+    .sort(sort)
+    .lean();
 
-  const currentPage = Math.max(1, Number(page) || 1);
-  const currentLimit = limit !== undefined ? Math.max(1, Number(limit) || 10) : null;
+  const tabCounts = summarizeFollowUps(allMatching, now);
 
-  if (currentLimit) {
-    mongooseQuery = mongooseQuery.skip((currentPage - 1) * currentLimit).limit(currentLimit);
+  let filteredItems = allMatching;
+  if (s && s !== 'all') {
+    const targetBucket = isDoneFilter ? 'done' : s;
+    if (['done', 'overdue', 'today', 'upcoming'].includes(targetBucket)) {
+      filteredItems = allMatching.filter(f => classifyFollowUpBucket(f, now, istToday.end) === targetBucket);
+    } else {
+      filteredItems = allMatching.filter(f => String(f.status || '').toLowerCase() === s);
+    }
   }
 
-  const followUps = await mongooseQuery.lean();
+  const total = filteredItems.length;
+  const currentPage = Math.max(1, Number(page) || 1);
+  const currentLimit = limit !== undefined ? Math.max(1, Number(limit) || 10) : null;
+  const followUps = currentLimit
+    ? filteredItems.slice((currentPage - 1) * currentLimit, currentPage * currentLimit)
+    : filteredItems;
 
   const formattedItems = followUps.map(f => {
     const leadObj = f.leadId;
@@ -147,6 +101,7 @@ export const fetchFollowUps = async ({
       _id: f._id.toString(),
       type: f.type || 'Call',
       followNotes: noteText,
+      notes: noteText,
       followUpAt: f.followUpAt ? new Date(f.followUpAt).toISOString() : null,
       doneAt: f.doneAt ? new Date(f.doneAt).toISOString() : null,
       outcome: f.outcome || '',
@@ -211,6 +166,7 @@ export const fetchFollowUpById = async (id) => {
     _id: followUp._id.toString(),
     type: followUp.type,
     followNotes: noteText,
+    notes: noteText,
     followUpAt: followUp.followUpAt ? new Date(followUp.followUpAt).toISOString() : null,
     doneAt: followUp.doneAt ? new Date(followUp.doneAt).toISOString() : null,
     outcome: followUp.outcome || '',
@@ -230,6 +186,11 @@ export const fetchFollowUpById = async (id) => {
 export const createNewFollowUp = async (data, user = null) => {
   const noteText = (data.followNotes || data.notes || '').trim();
   const targetDate = new Date(data.followUpAt || new Date());
+  if (isNaN(targetDate.getTime()) || targetDate.getTime() < Date.now() - 60000) {
+    const error = new Error('Follow-up date and time cannot be in the past');
+    error.statusCode = 400;
+    throw error;
+  }
   const type = data.type || 'Call';
 
   const followUp = await FollowUp.create({
@@ -238,7 +199,6 @@ export const createNewFollowUp = async (data, user = null) => {
     type,
     title: (data.title || '').trim() || `${type} Follow-up`,
     followNotes: noteText,
-    notes: noteText,
     followUpAt: targetDate,
     status: 'Pending'
   });
@@ -263,23 +223,20 @@ export const createNewFollowUp = async (data, user = null) => {
     }
 
     // Notify assigned sales executive of scheduled follow-up
-    try {
-      const linkedLead = await Lead.findById(followUp.leadId).select('name company assignedToId').lean();
-      if (linkedLead?.assignedToId) {
-        const creatorName = user?.name || 'Manager';
-        const formattedDate = targetDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-        await sendNotification({
-          userId: linkedLead.assignedToId,
-          title: `⏰ Follow-Up Scheduled (${type})`,
-          message: `${type} scheduled for "${linkedLead.name || linkedLead.company || 'Lead'}" on ${formattedDate} by ${creatorName}.${noteText ? ` Note: ${noteText}` : ''}`,
-          type: 'followup_scheduled',
-          entityId: followUp._id.toString(),
-          entityType: 'lead',
-          link: `/leads/${linkedLead._id}`
-        });
-      }
-    } catch (err) {
-      console.warn('Failed to send follow-up notification:', err.message);
+    const linkedLead = await Lead.findById(followUp.leadId).select('name company assignedToId').lean();
+    if (linkedLead?.assignedToId) {
+      const creatorName = user?.name || 'Manager';
+      const formattedDate = targetDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+      await notifyEvent(NOTIFICATION_TYPE.FOLLOWUP_SCHEDULED, {
+        userId: linkedLead.assignedToId,
+        followUpId: followUp._id.toString(),
+        leadId: linkedLead._id.toString(),
+        leadLabel: linkedLead.name || linkedLead.company || 'Lead',
+        followUpType: type,
+        formattedDate,
+        actorName: creatorName,
+        noteText
+      });
     }
   }
 
@@ -313,10 +270,15 @@ export const updateFollowUpContent = async (id, data, user = null) => {
   if (data.followNotes !== undefined || data.notes !== undefined) {
     const noteVal = (data.followNotes !== undefined ? data.followNotes : data.notes || '').trim();
     followUp.followNotes = noteVal;
-    followUp.notes = noteVal;
   }
   if (data.followUpAt) {
-    followUp.followUpAt = new Date(data.followUpAt);
+    const nextDate = new Date(data.followUpAt);
+    if (isNaN(nextDate.getTime()) || nextDate.getTime() < Date.now() - 60000) {
+      const error = new Error('Follow-up date and time cannot be in the past');
+      error.statusCode = 400;
+      throw error;
+    }
+    followUp.followUpAt = nextDate;
   }
   if (data.status) followUp.status = data.status;
   if (data.outcome !== undefined) followUp.outcome = (data.outcome || '').trim();
