@@ -7,7 +7,7 @@ import logger from '../../helpers/logger.js';
 import { fetchGeneralSettings } from '../settings/settings.service.js';
 import { upsertUserDeviceToken, removeUserDeviceToken } from '../notification/notification.service.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'meeraco-crm-super-secret-key-2026';
+const getJwtSecret = () => process.env.JWT_SECRET || 'meeraco-crm-super-secret-key-2026';
 
 // ==========================================
 // 🛠️ SHARED HELPER FUNCTIONS (DRY)
@@ -179,7 +179,7 @@ export const generateAuthToken = (user, roleName) => {
       role: roleName,
       branchId
     },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
 };
