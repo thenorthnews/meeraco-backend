@@ -3,7 +3,6 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { User, Role } from '../../models/index.js';
 import { sendOTPEmail } from '../../helpers/email.helper.js';
-import { sendPhoneOTPSMS } from '../../helpers/sms.helper.js';
 import logger from '../../helpers/logger.js';
 import { fetchGeneralSettings } from '../settings/settings.service.js';
 import { upsertUserDeviceToken, removeUserDeviceToken } from '../notification/notification.service.js';
@@ -218,8 +217,6 @@ export const sendPhoneOtp = async (rawPhone) => {
   });
 
   logger.info(`[PHONE OTP STORED IN DB] Mobile: +91 ${cleanPhone} | Name: ${user.name} | OTP: ${code}`);
-
-  await sendPhoneOTPSMS(cleanPhone, code);
 
   if (user.email) {
     try {
