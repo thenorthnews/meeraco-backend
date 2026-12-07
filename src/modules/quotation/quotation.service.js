@@ -239,6 +239,7 @@ export const updateQuotationContent = async (id, data, user = null) => {
       unitPrice,
       discountPct,
       gstPct,
+      productId: item.productId || null,
       total: Math.round(lineTotal)
     };
   });
