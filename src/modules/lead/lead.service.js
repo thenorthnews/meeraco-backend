@@ -998,6 +998,10 @@ export const updateLeadDetails = async (id, data, user) => {
     changes.push(`Email changed to ${data.email}`);
     lead.email = data.email;
   }
+  if (data.source !== undefined && data.source !== lead.source) {
+    changes.push(`Source changed to "${data.source}"`);
+    lead.source = data.source;
+  }
   if (data.priority && data.priority !== lead.priority) {
     changes.push(`Priority changed to ${data.priority}`);
     lead.priority = data.priority;
@@ -1006,9 +1010,6 @@ export const updateLeadDetails = async (id, data, user) => {
     const rawPid = data.productId?._id || data.productId?.id || data.productId;
     if (rawPid && /^[0-9a-fA-F]{24}$/.test(String(rawPid))) {
       lead.productId = new mongoose.Types.ObjectId(String(rawPid));
-    } else if (!rawPid && (data.kva || lead.kva)) {
-      const prodMatch = await Product.findOne({ kva: Number(data.kva || lead.kva) });
-      lead.productId = prodMatch ? prodMatch._id : null;
     } else {
       lead.productId = null;
     }

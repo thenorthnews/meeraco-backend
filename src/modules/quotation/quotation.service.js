@@ -127,6 +127,8 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, se
         paymentTerms: q.paymentTerms || '',
         deliveryTimeline: q.deliveryTimeline || '',
         validityDays: q.validityDays != null ? q.validityDays : 30,
+        items,
+        itemsCount: items.length,
         createdAt: q.createdAt,
         revisions: q.revisions || []
       };
@@ -536,7 +538,8 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
   }
 
   // 3. Try finding by leadId if provided
-  const effectiveLeadId = leadId || (id && mongoose.Types.ObjectId.isValid(id) ? id : null);
+  const rawLeadId = (leadId && typeof leadId === 'object') ? (leadId._id || leadId.id || null) : leadId;
+  const effectiveLeadId = rawLeadId || (id && mongoose.Types.ObjectId.isValid(id) ? id : null);
   if (!quote && effectiveLeadId && mongoose.Types.ObjectId.isValid(effectiveLeadId)) {
     quote = await Quotation.findOne({ leadId: effectiveLeadId });
   }

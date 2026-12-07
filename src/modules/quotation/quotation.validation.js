@@ -16,7 +16,7 @@ const quotationItemSchema = Joi.object({
 });
 
 export const createQuotationSchema = Joi.object({
-  leadId: Joi.string().allow('', null),
+  leadId: Joi.alternatives().try(Joi.string(), Joi.object()).allow('', null),
   customerId: Joi.string().allow('', null),
   branchId: Joi.string().allow('', null),
   clientState: Joi.string().allow('', null),
@@ -44,6 +44,6 @@ export const updateQuotationStatusSchema = Joi.object({
   }),
   notes: Joi.string().allow('', null),
   reason: Joi.string().allow('', null),
-  leadId: Joi.string().allow('', null)
+  leadId: Joi.alternatives().try(Joi.string(), Joi.object()).allow('', null)
 });
 
