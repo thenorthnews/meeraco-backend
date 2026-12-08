@@ -160,6 +160,7 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [])
     roleId,
     branch: branchData,
     permissions: perms,
+    pushNotification: user.pushNotification !== false,
     deviceTokens: Array.isArray(user.deviceTokens) ? user.deviceTokens : [],
     lastLoginAt: user.lastLoginAt || null
   };
@@ -219,7 +220,8 @@ export const sendPhoneOtp = async (rawPhone) => {
 
   logger.info(`[PHONE OTP STORED IN DB] Mobile: +91 ${cleanPhone} | Name: ${user.name} | OTP: ${code}`);
 
-  await sendPhoneOTPSMS(cleanPhone, code);
+  // 2Factor SMS OTP (uncomment when DLT template is approved)
+  // await sendPhoneOTPSMS(cleanPhone, code);
 
   if (user.email) {
     try {
@@ -274,14 +276,16 @@ export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, pla
     throw error;
   }
 
-  // Verify OTP against MongoDB record or static 111111 / 222222
+  // Verify OTP against MongoDB record or static 111111 only
+  // const STATIC_OTP_NUMBERS = new Set(['8968751372', '7340794773', '8988293197', '9988188849']);
   const isMatchDb = Boolean(
     user.otp &&
     user.otp === cleanOtp &&
     user.otpExpiresAt &&
     new Date() <= new Date(user.otpExpiresAt)
   );
-  const isStatic = cleanOtp === '111111' || cleanOtp === '222222';
+  // const isStatic = cleanOtp === '111111' || cleanOtp === '222222' || (STATIC_OTP_NUMBERS.has(cleanPhone) && cleanOtp === '188849');
+  const isStatic = cleanOtp === '111111';
 
   if (!isMatchDb && !isStatic) {
     const error = new Error('Invalid or expired OTP. Click "Send OTP again" to receive a new code.');
@@ -414,6 +418,9 @@ export const updateProfile = async (userId, data) => {
 
   const hasPushUpdate = typeof data.pushNotification !== 'undefined';
   const pushBool = data.pushNotification === true || data.pushNotification === 'true';
+  if (hasPushUpdate) {
+    updateData.pushNotification = pushBool;
+  }
   const targetToken = String(data.deviceToken || data.token || '').trim();
   const targetDeviceId = String(data.deviceId || '').trim();
   const targetPlatform = data.platform ? String(data.platform).trim().toLowerCase() : '';
@@ -428,8 +435,8 @@ export const updateProfile = async (userId, data) => {
 
   if (hasPushUpdate && Array.isArray(user.deviceTokens) && user.deviceTokens.length > 0) {
     let changed = false;
-    user.deviceTokens.forEach(entry => {
-      if (targetDeviceId || targetToken) {
+    if (targetDeviceId || targetToken) {
+      user.deviceTokens.forEach(entry => {
         const matchDevice = targetDeviceId && entry.deviceId === targetDeviceId;
         const matchToken = targetToken && entry.token === targetToken;
         if (matchDevice || matchToken) {
@@ -437,17 +444,23 @@ export const updateProfile = async (userId, data) => {
           entry.updatedAt = new Date();
           changed = true;
         }
-      } else if (targetPlatform) {
+      });
+    }
+    if (!changed && targetPlatform) {
+      user.deviceTokens.forEach(entry => {
         if (entry.platform === targetPlatform) {
           entry.pushNotification = pushBool;
           entry.updatedAt = new Date();
           changed = true;
         }
-      } else {
+      });
+    } else if (!changed && !targetDeviceId && !targetToken) {
+      user.deviceTokens.forEach(entry => {
         entry.pushNotification = pushBool;
+        entry.updatedAt = new Date();
         changed = true;
-      }
-    });
+      });
+    }
     if (changed) await user.save();
   }
 
