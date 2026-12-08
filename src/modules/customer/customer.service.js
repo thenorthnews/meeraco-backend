@@ -451,6 +451,7 @@ export const createNewCustomer = async (data, user) => {
     pincode: data.pincode || '',
     branchId: resolvedBranch,
     ownerId: resolvedOwner,
+    source: data.source || 'Manual',
     active: data.active !== false,
     contacts: contactsList
   });

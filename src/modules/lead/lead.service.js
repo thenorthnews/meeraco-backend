@@ -672,14 +672,11 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
         query.$or = lostStageOr;
       }
     } else if (sLower === 'won' || sLower === 'deal won') {
-      const wonStageOr = [
-        { stage: /^(Won|Deal Won)$/i },
-        { status: 'Converted' }
-      ];
+      const wonFilter = { stage: /^(Won|Deal Won)$/i };
       if (query.$and) {
-        query.$and = [...query.$and, { $or: wonStageOr }];
+        query.$and = [...query.$and, wonFilter];
       } else {
-        query.$or = wonStageOr;
+        query.stage = wonFilter.stage;
       }
     } else {
       query.stage = new RegExp(`^${targetFilter.trim()}$`, 'i');
