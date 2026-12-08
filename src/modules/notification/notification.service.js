@@ -304,7 +304,7 @@ export const sendNotification = async ({
       const notificationUnreadCount = Math.max(0, unreadCount - followUpUnreadCount);
 
       const pushEnabled = enabledDevices.length > 0;
-      const validFcmTokens = userTokens.filter(t => t && !t.startsWith('web_'));
+      const validFcmTokens = [...new Set(userTokens.filter(t => t && !t.startsWith('web_')))];
 
       if (validFcmTokens.length > 0) {
         const { token: _t, ...msgPayload } = fcmPayload.message;
