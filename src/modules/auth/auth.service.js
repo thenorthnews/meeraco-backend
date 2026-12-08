@@ -160,7 +160,6 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [])
     roleId,
     branch: branchData,
     permissions: perms,
-    pushNotification: user.pushNotification !== false,
     deviceTokens: Array.isArray(user.deviceTokens) ? user.deviceTokens : [],
     lastLoginAt: user.lastLoginAt || null
   };
@@ -418,9 +417,6 @@ export const updateProfile = async (userId, data) => {
 
   const hasPushUpdate = typeof data.pushNotification !== 'undefined';
   const pushBool = data.pushNotification === true || data.pushNotification === 'true';
-  if (hasPushUpdate) {
-    updateData.pushNotification = pushBool;
-  }
   const targetToken = String(data.deviceToken || data.token || '').trim();
   const targetDeviceId = String(data.deviceId || '').trim();
   const targetPlatform = data.platform ? String(data.platform).trim().toLowerCase() : '';
@@ -433,7 +429,8 @@ export const updateProfile = async (userId, data) => {
     throw error;
   }
 
-  if (hasPushUpdate && Array.isArray(user.deviceTokens) && user.deviceTokens.length > 0) {
+  if (hasPushUpdate) {
+    if (!Array.isArray(user.deviceTokens)) user.deviceTokens = [];
     let changed = false;
     if (targetDeviceId || targetToken) {
       user.deviceTokens.forEach(entry => {
@@ -445,8 +442,17 @@ export const updateProfile = async (userId, data) => {
           changed = true;
         }
       });
-    }
-    if (!changed && targetPlatform) {
+      if (!changed) {
+        user.deviceTokens.push({
+          deviceId: targetDeviceId || null,
+          token: targetToken || targetDeviceId,
+          platform: ['web', 'android', 'ios'].includes(targetPlatform) ? targetPlatform : 'web',
+          pushNotification: pushBool,
+          updatedAt: new Date()
+        });
+        changed = true;
+      }
+    } else if (targetPlatform) {
       user.deviceTokens.forEach(entry => {
         if (entry.platform === targetPlatform) {
           entry.pushNotification = pushBool;
@@ -454,7 +460,7 @@ export const updateProfile = async (userId, data) => {
           changed = true;
         }
       });
-    } else if (!changed && !targetDeviceId && !targetToken) {
+    } else {
       user.deviceTokens.forEach(entry => {
         entry.pushNotification = pushBool;
         entry.updatedAt = new Date();
