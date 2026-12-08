@@ -10,12 +10,13 @@ export const getQuotations = async (req, res) => {
       return badRequest(res, queryErr.details.map(d => d.message).join(', '));
     }
 
-    const { status, customerId, leadId, branchId, search, page = 1, limit = 50 } = req.query;
+    const { status, customerId, leadId, branchId, scope, search, page = 1, limit = 50 } = req.query;
     const result = await quotationService.fetchQuotations({
       status,
       customerId,
       leadId,
       branchId,
+      scope,
       search,
       page,
       limit,

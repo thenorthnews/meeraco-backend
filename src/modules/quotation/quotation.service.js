@@ -10,16 +10,50 @@ export const generateQuoteNumber = async () => {
   return `MEE-Q-${String(count + 1).padStart(5, '0')}`;
 };
 
-export const fetchQuotations = async ({ status, branchId, leadId, customerId, search, page = 1, limit = 50 }) => {
+export const fetchQuotations = async ({ status, branchId, leadId, customerId, scope, search, page = 1, limit = 50, user = null }) => {
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.max(1, Number(limit) || 50);
   const skip = (pageNum - 1) * limitNum;
 
-  const query = {};
-  if (status) query.status = status;
-  if (branchId) query.branchId = branchId;
-  if (leadId) query.leadId = leadId;
-  if (customerId) query.customerId = customerId;
+  const andClauses = [];
+  if (status) andClauses.push({ status });
+  if (branchId) andClauses.push({ branchId });
+  if (leadId) andClauses.push({ leadId });
+  if (customerId) andClauses.push({ customerId });
+
+  // Scope filtering (My vs Team) matching Leads permission rules
+  if (user) {
+    const roleStr = String(
+      (typeof user.role === 'string' ? user.role : user.role?.name || user.role?.code) ||
+      user.roleName ||
+      user.roleId?.name ||
+      ''
+    ).toLowerCase();
+    const isTopAdmin = roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner');
+    const permsList = Array.isArray(user.permissions)
+      ? user.permissions
+      : (Array.isArray(user.roleId?.permissionsList) ? user.roleId.permissionsList : []);
+    const simplified = user.roleId?.simplifiedPermissions || user.simplifiedPermissions || {};
+    const canViewOther = isTopAdmin || permsList.includes('view_all_leads') || Boolean(simplified.view_all_leads);
+    const effectiveScope = canViewOther ? (scope || 'team') : 'my';
+
+    if (effectiveScope === 'my') {
+      const currentUserId = user._id || user.id;
+      const userObjId = mongoose.Types.ObjectId.isValid(currentUserId)
+        ? new mongoose.Types.ObjectId(currentUserId)
+        : currentUserId;
+      const myLeads = await Lead.find({
+        $or: [{ assignedToId: userObjId }, { createdById: userObjId }]
+      }).select('_id').lean();
+      const myLeadIds = myLeads.map(l => l._id);
+      andClauses.push({
+        $or: [
+          { createdById: userObjId },
+          ...(myLeadIds.length > 0 ? [{ leadId: { $in: myLeadIds } }] : [])
+        ]
+      });
+    }
+  }
 
   if (search && search.trim()) {
     const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -32,12 +66,16 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, se
         $or: [{ name: rx }, { companyName: rx }, { 'contacts.mobile': rx }, { 'contacts.phone': rx }]
       }).select('_id').lean()
     ]);
-    query.$or = [
-      { quoteNumber: rx },
-      ...(matchedLeads.length ? [{ leadId: { $in: matchedLeads.map(l => l._id) } }] : []),
-      ...(matchedCustomers.length ? [{ customerId: { $in: matchedCustomers.map(c => c._id) } }] : [])
-    ];
+    andClauses.push({
+      $or: [
+        { quoteNumber: rx },
+        ...(matchedLeads.length ? [{ leadId: { $in: matchedLeads.map(l => l._id) } }] : []),
+        ...(matchedCustomers.length ? [{ customerId: { $in: matchedCustomers.map(c => c._id) } }] : [])
+      ]
+    });
   }
+
+  const query = andClauses.length > 0 ? { $and: andClauses } : {};
 
   const [total, quotes] = await Promise.all([
     Quotation.countDocuments(query),
