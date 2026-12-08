@@ -437,7 +437,7 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
   const limitNum = Math.max(1, Number(limit) || 10);
   const skip = (pageNum - 1) * limitNum;
 
-  const baseQuery = {};
+  const baseQuery = { isDeleted: { $ne: true } };
 
   // Customer filter
   if (customerId) {
@@ -618,7 +618,7 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
 
     if (s.includes('not qualified') || s.includes('non qualified') || lr.includes('not qualified') || lr.includes('non qualified')) {
       notQualifiedCount++;
-    } else if (s === 'won' || s === 'deal won' || st === 'converted') {
+    } else if (s === 'won' || s === 'deal won') {
       wonCount++;
     } else if (s === 'lost' || s === 'deal lost' || st === 'closed') {
       lostCount++;
