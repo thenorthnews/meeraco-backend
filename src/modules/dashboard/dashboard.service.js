@@ -546,6 +546,7 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
       .lean()
   ]);
 
+  const quotesTotal = rawQuotes.length;
   const quotesSent = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'sent').length;
   const quotesAccepted = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'accepted').length;
   const quotesReadyToSend = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'approved' || (q.approvalStatus || '').toLowerCase() === 'approved').length;
@@ -734,6 +735,7 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
     lost,
     notQualified,
     winRate,
+    quotesTotal,
     quotesSent,
     quotesAccepted,
     quotedValue,
