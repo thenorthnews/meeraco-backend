@@ -403,7 +403,22 @@ export const updateQuotationContent = async (id, data, user = null) => {
 
   // If quote does not exist, create new
   if (!quote) {
-    const quoteNumber = oldQuote ? oldQuote.quoteNumber : await generateQuoteNumber();
+    let quoteNumber;
+  if (oldQuote) {
+    const baseQuoteNumber = String(oldQuote.quoteNumber || 'MEE-Q-00001').replace(/-R\d+$/i, '');
+    const matchRev = String(oldQuote.quoteNumber || '').match(/-R(\d+)$/i);
+    const nextRevIdx = matchRev ? Number(matchRev[1]) + 1 : 1;
+    quoteNumber = `${baseQuoteNumber}-R${nextRevIdx}`;
+  } else {
+    quoteNumber = await generateQuoteNumber();
+  }
+
+  const rawItems = Array.isArray(data.items) ? data.items : [];
+  if (rawItems.length === 0 || rawItems.some(it => !it?.productId)) {
+    const err = new Error('At least one product is required to create a quotation.');
+    err.statusCode = 422;
+    throw err;
+  }
     let branchId = data.branchId || null;
     if (!branchId && effectiveLeadId) {
       const linkedLead = await Lead.findById(effectiveLeadId).select('branchId');
@@ -712,7 +727,22 @@ export const createNewQuotation = async (data, creator) => {
     }
   }
 
-  const quoteNumber = oldQuote ? oldQuote.quoteNumber : await generateQuoteNumber();
+  let quoteNumber;
+  if (oldQuote) {
+    const baseQuoteNumber = String(oldQuote.quoteNumber || 'MEE-Q-00001').replace(/-R\d+$/i, '');
+    const matchRev = String(oldQuote.quoteNumber || '').match(/-R(\d+)$/i);
+    const nextRevIdx = matchRev ? Number(matchRev[1]) + 1 : 1;
+    quoteNumber = `${baseQuoteNumber}-R${nextRevIdx}`;
+  } else {
+    quoteNumber = await generateQuoteNumber();
+  }
+
+  const rawItems = Array.isArray(data.items) ? data.items : [];
+  if (rawItems.length === 0 || rawItems.some(it => !it?.productId)) {
+    const err = new Error('At least one product is required to create a quotation.');
+    err.statusCode = 422;
+    throw err;
+  }
 
   let branchId = data.branchId || null;
   if (!branchId && data.leadId) {
