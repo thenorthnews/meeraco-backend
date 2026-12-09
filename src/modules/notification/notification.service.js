@@ -325,7 +325,12 @@ export const sendNotification = async ({
 
       if (validFcmTokens.length > 0) {
         const { token: _t, ...msgPayload } = fcmPayload.message;
-        msgPayload.data = { ...(msgPayload.data || {}), recipientId: String(targetUid) };
+        const tag = String(notif._id || `${type}-${entityIdStr || ''}`);
+        msgPayload.data = { ...(msgPayload.data || {}), recipientId: String(targetUid), tag };
+        msgPayload.webpush = {
+          ...(msgPayload.webpush || {}),
+          notification: { ...(msgPayload.webpush?.notification || {}), tag }
+        };
         getMessaging().sendEachForMulticast({ tokens: validFcmTokens, ...msgPayload })
           .then(r => console.log(`📲 [Firebase][FCM] Sent=${r.successCount}/${validFcmTokens.length} Failed=${r.failureCount}`))
           .catch(err => console.warn('⚠️ [Firebase][FCM] Error:', err.message));
