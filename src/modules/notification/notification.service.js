@@ -238,12 +238,25 @@ export const sendNotification = async ({
   // Create notifications & emit socket events in parallel
   const sendPromises = targetIdList.map(async (targetUid) => {
     try {
+      const entityIdStr = entityId ? entityId.toString() : null;
+      if (entityIdStr) {
+        const recentDuplicate = await Notification.findOne({
+          userId: targetUid,
+          type,
+          entityId: entityIdStr,
+          createdAt: { $gte: new Date(Date.now() - 10000) }
+        }).select('_id').lean();
+        if (recentDuplicate) {
+          return null;
+        }
+      }
+
       const notif = await Notification.create({
         userId: targetUid,
         title,
         message,
         type,
-        entityId: entityId ? entityId.toString() : null,
+        entityId: entityIdStr,
         entityType,
         link,
         read: false
