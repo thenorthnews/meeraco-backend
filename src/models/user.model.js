@@ -60,6 +60,7 @@ const userSchema = new mongoose.Schema({
     deviceId: { type: String, default: null, trim: true },
     token: { type: String, required: true, trim: true },
     platform: { type: String, enum: ['web', 'android', 'ios'], default: 'web', trim: true },
+    browserName: { type: String, default: '', trim: true },
     pushNotification: { type: Boolean, default: true },
     updatedAt: { type: Date, default: Date.now }
   }]

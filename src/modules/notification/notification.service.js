@@ -15,7 +15,7 @@ const normalizePlatformValue = (platform = 'web') => {
  * Upsert a device token into user.deviceTokens array (supporting multi-device web/android/ios)
  * and remove the same token from any other user accounts on the same device.
  */
-export const upsertUserDeviceToken = async (userId, rawToken, platform = 'web', pushNotification = undefined, rawDeviceId = null) => {
+export const upsertUserDeviceToken = async (userId, rawToken, platform = 'web', pushNotification = undefined, rawDeviceId = null, browserName = '') => {
   const finalToken = String(rawToken || '').trim();
   const finalPlatform = normalizePlatformValue(platform);
   const finalDeviceId = rawDeviceId ? String(rawDeviceId).trim() : null;
@@ -52,6 +52,7 @@ export const upsertUserDeviceToken = async (userId, rawToken, platform = 'web', 
     deviceId: resolvedDeviceId,
     token: finalToken,
     platform: finalPlatform,
+    browserName: String(browserName || prevEntry?.browserName || '').trim(),
     pushNotification: resolvedPush,
     updatedAt: new Date()
   });
@@ -87,7 +88,7 @@ export const removeUserDeviceToken = async (userId, rawToken = null, rawDeviceId
 /**
  * Register or update device token for user
  */
-export const registerDeviceToken = async (userId, { token, deviceToken, deviceId, platform = 'web', pushNotification } = {}) => {
+export const registerDeviceToken = async (userId, { token, deviceToken, deviceId, platform = 'web', pushNotification, browserName = '' } = {}) => {
   const finalToken = (deviceToken || token || '').trim();
   const finalPlatform = normalizePlatformValue(platform);
 
@@ -98,7 +99,7 @@ export const registerDeviceToken = async (userId, { token, deviceToken, deviceId
     return { success: true, deviceToken: finalToken, deviceId: deviceId || null, platform: finalPlatform, deviceTokens: [] };
   }
 
-  const deviceTokens = await upsertUserDeviceToken(userId, finalToken, finalPlatform, pushNotification, deviceId);
+  const deviceTokens = await upsertUserDeviceToken(userId, finalToken, finalPlatform, pushNotification, deviceId, browserName);
   return {
     success: true,
     deviceToken: finalToken,
