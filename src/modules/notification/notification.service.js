@@ -75,17 +75,13 @@ export const removeUserDeviceToken = async (userId, rawToken = null, rawDeviceId
   const cleanDeviceId = String(rawDeviceId || '').trim();
   if (!cleanToken && !cleanDeviceId) return null;
 
-  const account = await User.findById(userId).select('deviceTokens').lean();
-  if (!account) return null;
+  const pullConditions = [];
+  if (cleanToken) pullConditions.push({ token: cleanToken });
+  if (cleanDeviceId) pullConditions.push({ deviceId: cleanDeviceId });
 
-  const existing = Array.isArray(account.deviceTokens) ? account.deviceTokens : [];
-  account.deviceTokens = existing.filter(entry => {
-    const matchToken = cleanToken && entry?.token && entry.token.trim() === cleanToken;
-    const matchDevice = cleanDeviceId && entry?.deviceId && entry.deviceId.trim() === cleanDeviceId;
-    return !matchToken && !matchDevice;
-  });
-  await account.save();
-  return account.deviceTokens;
+  const pullQuery = pullConditions.length === 1 ? pullConditions[0] : { $or: pullConditions };
+  await User.updateOne({ _id: userId }, { $pull: { deviceTokens: pullQuery } });
+  return true;
 };
 
 /**
