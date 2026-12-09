@@ -15,7 +15,9 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
   const limitNum = Math.max(1, Number(limit) || 50);
   const skip = (pageNum - 1) * limitNum;
 
-  const andClauses = [];
+  const andClauses = [
+    { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] }
+  ];
   if (status) andClauses.push({ status });
   if (branchId) andClauses.push({ branchId });
   if (leadId) andClauses.push({ leadId });
@@ -100,8 +102,26 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
       .lean()
   ]);
 
+  const leadIdsForChain = quotes.map(q => q.leadId?._id || q.leadId).filter(Boolean);
+  const chainDocs = leadIdsForChain.length > 0
+    ? await Quotation.find({ leadId: { $in: leadIdsForChain } }).select('_id status regeneratedFromId regeneratedToId').lean()
+    : [];
+  const chainMap = new Map(chainDocs.map(d => [d._id.toString(), d]));
+
   return {
     quotations: quotes.map(q => {
+      let prevCount = 0;
+      let rejCount = 0;
+      const seen = new Set([q._id.toString()]);
+      let currPrev = q.regeneratedFromId ? q.regeneratedFromId.toString() : null;
+      while (currPrev && !seen.has(currPrev)) {
+        seen.add(currPrev);
+        const prevDoc = chainMap.get(currPrev);
+        if (!prevDoc) break;
+        prevCount += 1;
+        if (prevDoc.regeneratedToId && prevDoc.status === 'Rejected') rejCount += 1;
+        currPrev = prevDoc.regeneratedFromId ? prevDoc.regeneratedFromId.toString() : null;
+      }
       const items = Array.isArray(q.items) ? q.items : [];
       const lineDisc = items.find(it => (it.discountPct || 0) > 0)?.discountPct;
       const calcPct = (q.subtotal > 0 && q.discountTotal > 0) ? Math.round((q.discountTotal / q.subtotal) * 100) : 0;
@@ -167,6 +187,14 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
         validityDays: q.validityDays != null ? q.validityDays : 30,
         items,
         itemsCount: items.length,
+        regeneratedFromId: q.regeneratedFromId ? q.regeneratedFromId.toString() : null,
+        regeneratedToId: q.regeneratedToId ? q.regeneratedToId.toString() : null,
+        previousQuotesCount: prevCount,
+        rejectedCount: rejCount,
+        parentQuotationId: q.parentQuotationId ? q.parentQuotationId.toString() : null,
+        latestRevisionId: q.latestRevisionId ? q.latestRevisionId.toString() : null,
+        revisionNumber: q.revisionNumber || (q.revision ? q.revision + 1 : 1),
+        isSuperseded: Boolean(q.isSuperseded),
         createdAt: q.createdAt,
         revisions: q.revisions || []
       };
@@ -177,7 +205,7 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
   };
 };
 
-export const fetchQuotationById = async (id) => {
+export const fetchQuotationById = async (id, user = null) => {
   let quote = null;
   if (id && mongoose.Types.ObjectId.isValid(id)) {
     quote = await Quotation.findById(id)
@@ -210,9 +238,93 @@ export const fetchQuotationById = async (id) => {
     throw error;
   }
 
+  const previousQuotes = [];
+  const visitedPrevIds = new Set([quote._id.toString()]);
+  let currPrevId = quote.regeneratedFromId ? quote.regeneratedFromId.toString() : null;
+
+  const roleStr = String(
+    (typeof user?.role === 'string' ? user.role : user?.role?.name) ||
+    user?.roleName ||
+    user?.roleId?.name ||
+    ''
+  ).toLowerCase();
+  const isTopAdmin = roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner');
+  const userIdStr = String(user?._id || user?.id || '');
+
+  while (currPrevId) {
+    if (visitedPrevIds.has(currPrevId)) break;
+    visitedPrevIds.add(currPrevId);
+
+    const prevQ = await Quotation.findById(currPrevId)
+      .populate('createdById', 'name email mobile')
+      .populate('approvedById', 'name email mobile')
+      .lean();
+    if (!prevQ) break;
+
+    const canSeePrev = !user || isTopAdmin || roleStr.includes('manager') ||
+      String(prevQ.createdById?._id || prevQ.createdById || '') === userIdStr ||
+      String(quote.leadId?.assignedToId || '') === userIdStr ||
+      String(quote.leadId?.createdById || '') === userIdStr;
+
+    if (canSeePrev) {
+      const {
+        regeneratedFrom: _rf,
+        parentQuotationId: _pq,
+        latestRevisionId: _lr,
+        revisionNumber: _rn,
+        isSuperseded: _is,
+        revisions: _revs,
+        __v: _v,
+        leadId: _lid,
+        customerId: _cid,
+        branchId: _bid,
+        ...prevClean
+      } = prevQ;
+      previousQuotes.push({
+        ...prevClean,
+        _id: prevQ._id.toString(),
+        id: prevQ._id.toString(),
+        regeneratedFromId: prevQ.regeneratedFromId ? prevQ.regeneratedFromId.toString() : null
+      });
+    } else {
+      previousQuotes.push({
+        id: prevQ._id.toString(),
+        number: prevQ.quoteNumber,
+        status: prevQ.status
+      });
+    }
+
+    currPrevId = prevQ.regeneratedFromId ? prevQ.regeneratedFromId.toString() : null;
+  }
+
+  let regeneratedTo = null;
+  if (quote.regeneratedToId) {
+    const nextQ = await Quotation.findById(quote.regeneratedToId).select('quoteNumber status').lean();
+    if (nextQ) {
+      regeneratedTo = {
+        id: nextQ._id.toString(),
+        number: nextQ.quoteNumber,
+        status: nextQ.status
+      };
+    }
+  }
+
+  const {
+    parentQuotationId: _pq,
+    latestRevisionId: _lr,
+    revisionNumber: _rn,
+    isSuperseded: _is,
+    __v: _v,
+    ...cleanQuote
+  } = quote;
+
   return {
-    ...quote,
-    _id: quote._id.toString()
+    ...cleanQuote,
+    _id: quote._id.toString(),
+    regeneratedFromId: quote.regeneratedFromId ? quote.regeneratedFromId.toString() : null,
+    regeneratedToId: quote.regeneratedToId ? quote.regeneratedToId.toString() : null,
+    previousQuotes,
+    regeneratedTo
   };
 };
 
@@ -241,9 +353,14 @@ export const updateQuotationContent = async (id, data, user = null) => {
     quote = await Quotation.findOne({ leadId: effectiveLeadId });
   }
 
-  // Prevent any modifications if quotation is already WON / Accepted
+  // Prevent any modifications if quotation is already WON / Accepted, Rejected, or Superseded
   if (quote && (quote.status === 'Accepted' || quote.approvalStatus === 'Accepted')) {
     const err = new Error('Quotation is already Won / Accepted and cannot be edited or revised.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (quote && (quote.status === 'Rejected' || quote.approvalStatus === 'Rejected' || quote.isSuperseded)) {
+    const err = new Error('Rejected or superseded quotations are read-only. Please create a new revision instead.');
     err.statusCode = 400;
     throw err;
   }
@@ -286,7 +403,7 @@ export const updateQuotationContent = async (id, data, user = null) => {
 
   // If quote does not exist, create new
   if (!quote) {
-    const quoteNumber = await generateQuoteNumber();
+    const quoteNumber = oldQuote ? oldQuote.quoteNumber : await generateQuoteNumber();
     let branchId = data.branchId || null;
     if (!branchId && effectiveLeadId) {
       const linkedLead = await Lead.findById(effectiveLeadId).select('branchId');
@@ -425,8 +542,177 @@ export const updateQuotationContent = async (id, data, user = null) => {
   };
 };
 
+export const reviseQuotation = async (id, data = {}, user = null) => {
+  let oldQuote = null;
+  if (id && mongoose.Types.ObjectId.isValid(id)) {
+    oldQuote = await Quotation.findById(id);
+  }
+  if (!oldQuote && id) {
+    oldQuote = await Quotation.findOne({
+      $or: [
+        { quoteNumber: id },
+        { quoteNumber: new RegExp(`^${id}$`, 'i') }
+      ]
+    });
+  }
+  if (!oldQuote) {
+    const err = new Error('Quotation not found');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (oldQuote.status === 'Accepted' || oldQuote.approvalStatus === 'Accepted') {
+    const err = new Error('Accepted quotations cannot be revised.');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const nextRevisionNumber = (oldQuote.revisionNumber || (oldQuote.revision ? oldQuote.revision + 1 : 1)) + 1;
+  const baseNumber = String(oldQuote.quoteNumber || 'MEE-Q').replace(/-R\d+$/i, '');
+  const newQuoteNumber = `${baseNumber}-R${nextRevisionNumber - 1}`;
+
+  const rawItems = Array.isArray(data.lines) && data.lines.length > 0
+    ? data.lines
+    : (Array.isArray(data.items) && data.items.length > 0 ? data.items : (oldQuote.items || []));
+
+  let subtotal = 0;
+  let discountTotal = 0;
+  let totalTax = 0;
+
+  const items = rawItems.map(item => {
+    const qty = Math.max(1, Number(item.qty ?? item.quantity) || 1);
+    const unitPrice = Math.max(0, Number(item.rate ?? item.unitPrice) || 0);
+    const discountPct = (item.discValue != null || item.discountPct != null)
+      ? Math.max(0, Math.min(100, Number(item.discValue ?? item.discountPct) || 0))
+      : 5;
+    const gstPct = Math.max(0, Math.min(28, Number(item.gstPct) || 18));
+
+    const lineGross = qty * unitPrice;
+    const lineDiscount = lineGross * (discountPct / 100);
+    const lineTaxable = lineGross - lineDiscount;
+    const lineTax = lineTaxable * (gstPct / 100);
+    const lineTotal = lineTaxable + lineTax;
+
+    subtotal += lineGross;
+    discountTotal += lineDiscount;
+    totalTax += lineTax;
+
+    return {
+      description: item.description || 'Genset Equipment',
+      productId: item.productId || null,
+      quantity: qty,
+      unitPrice,
+      discountPct,
+      gstPct,
+      total: Math.round(lineTotal)
+    };
+  });
+
+  const grandTotal = Math.round(subtotal - discountTotal + totalTax);
+  const nextStatus = data.status || 'Draft';
+  const nextApprovalStatus = nextStatus === 'Pending Approval'
+    ? 'Pending'
+    : (nextStatus === 'Approved' ? 'Approved' : 'Draft');
+
+  const newQuote = await Quotation.create({
+    quoteNumber: newQuoteNumber,
+    leadId: data.leadId || oldQuote.leadId || null,
+    customerId: data.customerId || oldQuote.customerId || null,
+    branchId: data.branchId || oldQuote.branchId || null,
+    createdById: user?._id || user?.id || oldQuote.createdById || null,
+    parentQuotationId: oldQuote._id,
+    revisionNumber: nextRevisionNumber,
+    revision: nextRevisionNumber - 1,
+    isSuperseded: false,
+    status: nextStatus,
+    approvalStatus: nextApprovalStatus,
+    rejectionReason: null,
+    items,
+    subtotal: Math.round(subtotal),
+    discountTotal: Math.round(discountTotal),
+    igst: Math.round(totalTax),
+    grandTotal,
+    paymentTerms: data.paymentTerms !== undefined ? data.paymentTerms : (oldQuote.paymentTerms || ''),
+    deliveryTimeline: data.deliveryTimeline !== undefined ? data.deliveryTimeline : (oldQuote.deliveryTimeline || ''),
+    validityDays: data.validityDays !== undefined ? (Number(data.validityDays) || 7) : (oldQuote.validityDays || 7),
+    siteLoadCalculation: data.siteLoadCalculation !== undefined ? data.siteLoadCalculation : (oldQuote.siteLoadCalculation || ''),
+    loadPhase: data.loadPhase !== undefined ? data.loadPhase : (oldQuote.loadPhase || ''),
+    suggestedKva: data.suggestedKva !== undefined ? data.suggestedKva : (oldQuote.suggestedKva || ''),
+    finalisedKva: data.finalisedKva !== undefined ? data.finalisedKva : (oldQuote.finalisedKva || '')
+  });
+
+  oldQuote.isSuperseded = true;
+  oldQuote.latestRevisionId = newQuote._id;
+  await oldQuote.save();
+
+  const io = getIO();
+  if (io) {
+    io.emit('quotation:updated', oldQuote);
+    io.emit('quotation:updated', newQuote);
+  }
+
+  return {
+    _id: newQuote._id.toString(),
+    id: newQuote._id.toString(),
+    quoteNumber: newQuote.quoteNumber,
+    parentQuotationId: oldQuote._id.toString(),
+    revisionNumber: newQuote.revisionNumber,
+    revision: newQuote.revision,
+    subtotal: newQuote.subtotal,
+    discountTotal: newQuote.discountTotal,
+    grandTotal: newQuote.grandTotal,
+    status: newQuote.status,
+    approvalStatus: newQuote.approvalStatus,
+    paymentTerms: newQuote.paymentTerms || '',
+    deliveryTimeline: newQuote.deliveryTimeline || '',
+    validityDays: newQuote.validityDays,
+    items: newQuote.items,
+    leadId: newQuote.leadId ? newQuote.leadId.toString() : null
+  };
+};
+
 export const createNewQuotation = async (data, creator) => {
-  const quoteNumber = await generateQuoteNumber();
+  let oldQuote = null;
+  const rawRegenId = data.regeneratedFromId?._id || data.regeneratedFromId?.id || data.regeneratedFromId;
+  const cleanRegenId = (rawRegenId && String(rawRegenId).trim() !== '' && String(rawRegenId) !== 'null' && String(rawRegenId) !== 'undefined')
+    ? String(rawRegenId).trim()
+    : null;
+  if (cleanRegenId) {
+    if (!mongoose.Types.ObjectId.isValid(cleanRegenId)) {
+      const err = new Error('Invalid regeneratedFromId.');
+      err.statusCode = 422;
+      throw err;
+    }
+    oldQuote = await Quotation.findById(cleanRegenId);
+    if (!oldQuote) {
+      const err = new Error('Previous quotation not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    const isExpired = oldQuote.status === 'Expired' ||
+      (oldQuote.status === 'Sent' && oldQuote.validUntil && new Date(oldQuote.validUntil) < new Date());
+    if (oldQuote.status !== 'Rejected' && !isExpired) {
+      const err = new Error('Only rejected or expired quotes can be regenerated.');
+      err.statusCode = 422;
+      throw err;
+    }
+    if (oldQuote.regeneratedToId) {
+      const existingNext = await Quotation.findById(oldQuote.regeneratedToId).select('quoteNumber').lean();
+      const err = new Error(`Already regenerated as ${existingNext?.quoteNumber || oldQuote.regeneratedToId}.`);
+      err.statusCode = 409;
+      err.regeneratedTo = {
+        id: oldQuote.regeneratedToId.toString(),
+        number: existingNext?.quoteNumber || ''
+      };
+      throw err;
+    }
+    if (data.leadId && oldQuote.leadId && String(data.leadId) !== String(oldQuote.leadId)) {
+      const err = new Error('leadId does not match the previous quotation lead.');
+      err.statusCode = 422;
+      throw err;
+    }
+  }
+
+  const quoteNumber = oldQuote ? oldQuote.quoteNumber : await generateQuoteNumber();
 
   let branchId = data.branchId || null;
   if (!branchId && data.leadId) {
@@ -493,8 +779,14 @@ export const createNewQuotation = async (data, creator) => {
     finalisedKva: data.finalisedKva || '',
     status: data.status || 'Draft',
     approvalStatus: (data.status === 'Draft' || !data.status) ? 'Draft' : (data.approvalStatus || (data.status === 'Approved' ? 'Approved' : 'Pending')),
+    regeneratedFromId: oldQuote ? oldQuote._id : null,
     items
   });
+
+  if (oldQuote) {
+    oldQuote.regeneratedToId = quote._id;
+    await oldQuote.save();
+  }
 
   let syncedLead = null;
   if (quote.leadId) {
@@ -505,6 +797,16 @@ export const createNewQuotation = async (data, creator) => {
         lead.quotationStatus = quote.status;
         lead.quotationNumber = quote.quoteNumber;
         lead.quotationId = quote._id;
+        if (oldQuote) {
+          lead.quotationRejectionReason = null;
+          await recordActivity({
+            leadId: lead._id,
+            type: 'QUOTATION',
+            title: 'Quotation Regenerated',
+            description: `Quote ${quote.quoteNumber} regenerated from ${oldQuote.quoteNumber} by ${creator?.name || 'User'}`,
+            user: creator
+          });
+        }
         await lead.save();
         syncedLead = lead;
       }

@@ -30,7 +30,7 @@ export const upsertUserDeviceToken = async (userId, rawToken, platform = 'web', 
     { $pull: { deviceTokens: pullQuery } }
   ).catch(() => {});
 
-  const account = await User.findById(userId);
+  const account = await User.findById(userId).select('deviceTokens').lean();
   if (!account) return null;
 
   const existing = Array.isArray(account.deviceTokens) ? account.deviceTokens : [];
@@ -56,10 +56,14 @@ export const upsertUserDeviceToken = async (userId, rawToken, platform = 'web', 
     updatedAt: new Date()
   });
 
-  account.deviceTokens = filtered.slice(-MAX_DEVICE_TOKENS);
-  await account.save();
+  const nextTokens = filtered.slice(-MAX_DEVICE_TOKENS);
+  const updated = await User.findByIdAndUpdate(
+    userId,
+    { $set: { deviceTokens: nextTokens } },
+    { new: true }
+  ).select('deviceTokens').lean();
 
-  return account.deviceTokens;
+  return updated?.deviceTokens || nextTokens;
 };
 
 /**
@@ -71,7 +75,7 @@ export const removeUserDeviceToken = async (userId, rawToken = null, rawDeviceId
   const cleanDeviceId = String(rawDeviceId || '').trim();
   if (!cleanToken && !cleanDeviceId) return null;
 
-  const account = await User.findById(userId);
+  const account = await User.findById(userId).select('deviceTokens').lean();
   if (!account) return null;
 
   const existing = Array.isArray(account.deviceTokens) ? account.deviceTokens : [];

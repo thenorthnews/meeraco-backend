@@ -52,12 +52,41 @@ const quotationSchema = new mongoose.Schema({
   }],
   items: [{
     description: String,
+    productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null },
     quantity: { type: Number, default: 1 },
     unitPrice: { type: Number, default: 0 },
     discountPct: { type: Number, default: 5 },
     gstPct: { type: Number, default: 18 },
     total: { type: Number, default: 0 }
-  }]
+  }],
+  regeneratedFromId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Quotation',
+    default: null
+  },
+  regeneratedToId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Quotation',
+    default: null
+  },
+  parentQuotationId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Quotation',
+    default: null
+  },
+  latestRevisionId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Quotation',
+    default: null
+  },
+  revisionNumber: {
+    type: Number,
+    default: 1
+  },
+  isSuperseded: {
+    type: Boolean,
+    default: false
+  }
 }, {
   timestamps: true
 });

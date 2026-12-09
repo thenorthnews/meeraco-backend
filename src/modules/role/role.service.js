@@ -367,8 +367,8 @@ export const deleteRole = async (id) => {
   }
 
   if (role.isSystem || role.name === 'Admin' || role.name === 'Sales Manager' || role.name === 'Sales Executive') {
-    const error = new Error('Primary system roles cannot be deleted.');
-    error.statusCode = 400;
+    const error = new Error('System Admin role cannot be modified or deleted.');
+    error.statusCode = 403;
     throw error;
   }
 

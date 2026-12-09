@@ -37,7 +37,7 @@ export const getQuotations = async (req, res) => {
 
 export const getQuotationById = async (req, res) => {
   try {
-    const quote = await quotationService.fetchQuotationById(req.params.id);
+    const quote = await quotationService.fetchQuotationById(req.params.id, req.user);
     return ok(res, 'Quotation fetched successfully', quote);
   } catch (error) {
     if (error.statusCode === 404) return notFound(res, error.message);
@@ -55,6 +55,25 @@ export const createQuotation = async (req, res) => {
     const quotation = await quotationService.createNewQuotation(value, req.user);
     return created(res, 'Quotation generated successfully', quotation);
   } catch (error) {
+    if (error.statusCode === 409) {
+      return res.status(409).json({
+        success: false,
+        statusCode: 409,
+        message: error.message,
+        ...(error.regeneratedTo ? { regeneratedTo: error.regeneratedTo } : {})
+      });
+    }
+    if (error.statusCode === 422) {
+      return res.status(422).json({
+        success: false,
+        statusCode: 422,
+        message: error.message
+      });
+    }
+    if (error.statusCode === 403) {
+      return res.status(403).json({ success: false, statusCode: 403, message: error.message });
+    }
+    if (error.statusCode === 404) return notFound(res, error.message);
     return serverError(res, 'Failed to create quotation', error);
   }
 };
@@ -69,8 +88,25 @@ export const updateQuotation = async (req, res) => {
     const updated = await quotationService.updateQuotationContent(req.params.id, req.body, req.user);
     return ok(res, 'Quotation revised & saved successfully', updated);
   } catch (error) {
+    if (error.statusCode === 400) return badRequest(res, error.message);
     if (error.statusCode === 404) return notFound(res, error.message);
     return serverError(res, 'Failed to update quotation', error);
+  }
+};
+
+export const reviseQuotation = async (req, res) => {
+  try {
+    const { error: paramErr } = idParamSchema.validate(req.params, { abortEarly: false });
+    if (paramErr) {
+      return badRequest(res, paramErr.details.map(d => d.message).join(', '));
+    }
+
+    const revised = await quotationService.reviseQuotation(req.params.id, req.body || {}, req.user);
+    return created(res, 'New quotation revision created successfully', revised);
+  } catch (error) {
+    if (error.statusCode === 400) return badRequest(res, error.message);
+    if (error.statusCode === 404) return notFound(res, error.message);
+    return serverError(res, 'Failed to create quotation revision', error);
   }
 };
 
