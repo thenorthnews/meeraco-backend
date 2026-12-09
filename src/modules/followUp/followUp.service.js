@@ -192,10 +192,17 @@ export const createNewFollowUp = async (data, user = null) => {
     throw error;
   }
   const type = data.type || 'Call';
+  const validLeadId = data.leadId && mongoose.Types.ObjectId.isValid(data.leadId) ? data.leadId : null;
+  const linkedLead = validLeadId
+    ? await Lead.findById(validLeadId).select('name company assignedToId').lean()
+    : null;
+  const creatorId = user?._id || user?.id || null;
+  const assignedToId = linkedLead?.assignedToId || creatorId || null;
 
   const followUp = await FollowUp.create({
-    leadId: data.leadId && mongoose.Types.ObjectId.isValid(data.leadId) ? data.leadId : null,
-    createdById: user?._id || user?.id || null,
+    leadId: validLeadId,
+    createdById: creatorId,
+    assignedToId,
     type,
     title: (data.title || '').trim() || `${type} Follow-up`,
     followNotes: noteText,
@@ -223,7 +230,6 @@ export const createNewFollowUp = async (data, user = null) => {
     }
 
     // Notify assigned sales executive of scheduled follow-up
-    const linkedLead = await Lead.findById(followUp.leadId).select('name company assignedToId').lean();
     if (linkedLead?.assignedToId) {
       const creatorName = user?.name || 'Manager';
       const formattedDate = targetDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -247,6 +253,7 @@ export const createNewFollowUp = async (data, user = null) => {
     followUpAt: followUp.followUpAt.toISOString(),
     status: followUp.status,
     leadId: followUp.leadId ? followUp.leadId.toString() : null,
+    assignedToId: followUp.assignedToId ? followUp.assignedToId.toString() : null,
     createdAt: followUp.createdAt.toISOString()
   };
 };
@@ -316,6 +323,7 @@ export const updateFollowUpContent = async (id, data, user = null) => {
     outcome: followUp.outcome,
     status: followUp.status,
     leadId: followUp.leadId ? followUp.leadId.toString() : null,
+    assignedToId: followUp.assignedToId ? followUp.assignedToId.toString() : null,
     createdAt: followUp.createdAt.toISOString()
   };
 };
@@ -371,6 +379,7 @@ export const completeFollowUpWithOutcome = async (id, outcome, user = null) => {
     outcome: followUp.outcome,
     status: followUp.status,
     leadId: followUp.leadId ? followUp.leadId.toString() : null,
+    assignedToId: followUp.assignedToId ? followUp.assignedToId.toString() : null,
     createdAt: followUp.createdAt.toISOString()
   };
 };

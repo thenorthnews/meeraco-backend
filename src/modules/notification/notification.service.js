@@ -312,6 +312,7 @@ export const sendNotification = async ({
 
       if (validFcmTokens.length > 0) {
         const { token: _t, ...msgPayload } = fcmPayload.message;
+        msgPayload.data = { ...(msgPayload.data || {}), recipientId: String(targetUid) };
         getMessaging().sendEachForMulticast({ tokens: validFcmTokens, ...msgPayload })
           .then(r => console.log(`📲 [Firebase][FCM] Sent=${r.successCount}/${validFcmTokens.length} Failed=${r.failureCount}`))
           .catch(err => console.warn('⚠️ [Firebase][FCM] Error:', err.message));
@@ -383,9 +384,26 @@ export const NOTIFICATION_TYPE = {
 /**
  * Common event-driven notification helper using descriptive type keys.
  */
+const recentNotifyEvents = new Map();
+
 export const notifyEvent = async (eventType, data = {}) => {
   try {
     const type = String(eventType || '').trim();
+    const refId = String(data.quoteId || data.leadId || data.followUpId || data.entityId || '');
+    if (refId) {
+      const dedupKey = `${type}:${refId}:${data.userId || ''}:${data.excludeUserId || ''}`;
+      const nowTs = Date.now();
+      const prevTs = recentNotifyEvents.get(dedupKey);
+      if (prevTs && nowTs - prevTs < 10000) {
+        return;
+      }
+      recentNotifyEvents.set(dedupKey, nowTs);
+      if (recentNotifyEvents.size > 200) {
+        for (const [k, ts] of recentNotifyEvents.entries()) {
+          if (nowTs - ts > 15000) recentNotifyEvents.delete(k);
+        }
+      }
+    }
     const leadLabel = data.leadLabel || data.leadName || data.company || 'Lead';
     const leadLink = data.leadId ? `/leads/${data.leadId}` : (data.link || '');
     const quoteLink = data.leadId ? `/leads/${data.leadId}` : (data.quoteId ? `/quotations/${data.quoteId}` : (data.link || ''));

@@ -15,6 +15,12 @@ const followUpSchema = new mongoose.Schema({
     default: null,
     set: sanitizeObjectId
   },
+  assignedToId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
+    set: sanitizeObjectId
+  },
   type: {
     type: String,
     enum: ['Call', 'Visit', 'Meeting', 'Email', 'Follow-up', 'Other'],
