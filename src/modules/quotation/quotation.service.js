@@ -266,32 +266,34 @@ export const fetchQuotationById = async (id, user = null) => {
       String(quote.leadId?.assignedToId || '') === userIdStr ||
       String(quote.leadId?.createdById || '') === userIdStr;
 
-    if (canSeePrev) {
-      const {
-        regeneratedFrom: _rf,
-        parentQuotationId: _pq,
-        latestRevisionId: _lr,
-        revisionNumber: _rn,
-        isSuperseded: _is,
-        revisions: _revs,
-        __v: _v,
-        leadId: _lid,
-        customerId: _cid,
-        branchId: _bid,
-        ...prevClean
-      } = prevQ;
-      previousQuotes.push({
-        ...prevClean,
-        _id: prevQ._id.toString(),
-        id: prevQ._id.toString(),
-        regeneratedFromId: prevQ.regeneratedFromId ? prevQ.regeneratedFromId.toString() : null
-      });
-    } else {
-      previousQuotes.push({
-        id: prevQ._id.toString(),
-        number: prevQ.quoteNumber,
-        status: prevQ.status
-      });
+    if (prevQ.status === 'Rejected') {
+      if (canSeePrev) {
+        const {
+          regeneratedFrom: _rf,
+          parentQuotationId: _pq,
+          latestRevisionId: _lr,
+          revisionNumber: _rn,
+          isSuperseded: _is,
+          revisions: _revs,
+          __v: _v,
+          leadId: _lid,
+          customerId: _cid,
+          branchId: _bid,
+          ...prevClean
+        } = prevQ;
+        previousQuotes.push({
+          ...prevClean,
+          _id: prevQ._id.toString(),
+          id: prevQ._id.toString(),
+          regeneratedFromId: prevQ.regeneratedFromId ? prevQ.regeneratedFromId.toString() : null
+        });
+      } else {
+        previousQuotes.push({
+          id: prevQ._id.toString(),
+          number: prevQ.quoteNumber,
+          status: prevQ.status
+        });
+      }
     }
 
     currPrevId = prevQ.regeneratedFromId ? prevQ.regeneratedFromId.toString() : null;
@@ -977,7 +979,7 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
 
   if (quote.status === 'Accepted' && status !== 'Accepted') {
     const error = new Error('Quotation is already Won / Accepted and its status cannot be changed.');
-    error.statusCode = 400;
+    error.statusCode = 422;
     throw error;
   }
 
