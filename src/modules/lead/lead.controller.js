@@ -31,6 +31,9 @@ export const getLeads = async (req, res) => {
       limit,
       user: req.user
     });
+    console.log("🚀 getLeads:", result)
+        console.log("🚀 getLeadssssssssssssssssssss:", result.length)
+
 
     return paginated(res, {
       items: result.leads,
