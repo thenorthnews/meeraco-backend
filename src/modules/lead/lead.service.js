@@ -1076,25 +1076,24 @@ export const updateLeadDetails = async (id, data, user) => {
 
       try {
         if (String(newAssignee) !== String(userId)) {
-          await createNotification({
+          await notifyEvent(NOTIFICATION_TYPE.LEAD_ASSIGNED, {
             userId: newAssignee,
-            title: '👤 Lead Assigned to You',
-            message: `Lead '${lead.name}' has been assigned to you by ${userName}.`,
-            type: 'general',
-            entityId: lead._id.toString(),
-            entityType: 'lead',
-            link: `/leads/${lead._id}`
+            leadId: lead._id.toString(),
+            leadLabel: lead.name || lead.company || 'Lead',
+            sourceOrCompany: lead.company || lead.source || 'Direct',
+            actorId: userId ? String(userId) : undefined,
+            actorName: userName
           });
         }
         if (oldAssignedToId && oldAssignedToId !== String(userId) && oldAssignedToId !== String(newAssignee)) {
-          await createNotification({
+          await notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_OLD, {
             userId: oldAssignedToId,
-            title: '🔄 Lead Reassigned',
-            message: `Lead '${lead.name}' assigned to you has been reassigned to ${newAssigneeName} by ${userName}.`,
-            type: 'general',
-            entityId: lead._id.toString(),
-            entityType: 'lead',
-            link: `/leads/${lead._id}`
+            leadId: lead._id.toString(),
+            leadLabel: lead.name || lead.company || 'Lead',
+            company: lead.company || '',
+            newAssigneeName,
+            actorId: userId ? String(userId) : undefined,
+            actorName: userName
           });
         }
       } catch (notifErr) {
