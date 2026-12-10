@@ -702,7 +702,7 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
     Product.find().select('_id name kva code price basePrice').lean()
   ]);
 
-  const defaultOwnerName = user?.name || 'Meera Rao';
+  const defaultOwnerName = user?.name || 'Unassigned';
 
   const productKvaMap = new Map();
   allProductsList.forEach(p => {
@@ -794,7 +794,7 @@ export const fetchLeadById = async (id, user) => {
     }
   }
 
-  const defaultOwner = user?.name || 'Meera Rao';
+  const defaultOwner = user?.name || 'Unassigned';
 
   return formatLeadResponse(lead, {
     productId: resolvedProductId,
@@ -938,7 +938,8 @@ export const createNewLead = async (data, user) => {
       leadId: lead._id.toString(),
       leadLabel: contactName,
       sourceOrCompany: lead.company || lead.source || 'Direct',
-      actorName: assignedByName
+      actorId: creatorId,
+      actorName: userName
     });
   }
   await notifyEvent(NOTIFICATION_TYPE.NEW_LEAD_CREATED, {
@@ -947,7 +948,8 @@ export const createNewLead = async (data, user) => {
     leadId: lead._id.toString(),
     leadLabel: contactName,
     sourceOrCompany: lead.company || lead.source || 'Direct',
-    actorName: assignedByName,
+    actorId: creatorId,
+    actorName: userName,
     assignedToName
   });
 
@@ -972,6 +974,12 @@ export const updateLeadDetails = async (id, data, user) => {
   if (!lead) {
     const error = new Error('Lead not found');
     error.statusCode = 404;
+    throw error;
+  }
+
+  if (lead.stage === 'Won') {
+    const error = new Error('Won leads are locked and cannot be edited.');
+    error.statusCode = 422;
     throw error;
   }
 
@@ -1053,6 +1061,7 @@ export const updateLeadDetails = async (id, data, user) => {
   if (data.branchId && mongoose.Types.ObjectId.isValid(data.branchId)) lead.branchId = data.branchId;
 
   // Assigned To change
+  const oldAssignedToId = lead.assignedToId ? String(lead.assignedToId) : null;
   const newAssignee = data.assignedToId || data.assignedTo;
   if (newAssignee && String(newAssignee) !== String(lead.assignedToId)) {
     if (mongoose.Types.ObjectId.isValid(newAssignee)) {
@@ -1062,7 +1071,35 @@ export const updateLeadDetails = async (id, data, user) => {
         lead.assignedById = assigner;
       }
       const targetUser = await User.findById(newAssignee).select('name');
-      changes.push(`Assigned to ${targetUser?.name || 'Salesperson'}`);
+      const newAssigneeName = targetUser?.name || 'Salesperson';
+      changes.push(`Assigned to ${newAssigneeName}`);
+
+      try {
+        if (String(newAssignee) !== String(userId)) {
+          await createNotification({
+            userId: newAssignee,
+            title: '👤 Lead Assigned to You',
+            message: `Lead '${lead.name}' has been assigned to you by ${userName}.`,
+            type: 'general',
+            entityId: lead._id.toString(),
+            entityType: 'lead',
+            link: `/leads/${lead._id}`
+          });
+        }
+        if (oldAssignedToId && oldAssignedToId !== String(userId) && oldAssignedToId !== String(newAssignee)) {
+          await createNotification({
+            userId: oldAssignedToId,
+            title: '🔄 Lead Reassigned',
+            message: `Lead '${lead.name}' assigned to you has been reassigned to ${newAssigneeName} by ${userName}.`,
+            type: 'general',
+            entityId: lead._id.toString(),
+            entityType: 'lead',
+            link: `/leads/${lead._id}`
+          });
+        }
+      } catch (notifErr) {
+        console.error('[Lead] Assignment notification error:', notifErr.message);
+      }
     }
   }
 
@@ -1154,6 +1191,12 @@ export const updateStage = async (id, { stage, status, lossReason, reason, notes
   }
 
   const targetStage = status || stage;
+  if (lead.stage === 'Won') {
+    const error = new Error('Won leads are locked and cannot be edited.');
+    error.statusCode = 422;
+    throw error;
+  }
+
   const userName = user?.name || 'User';
   const userId = toValidObjectId(user?._id || user?.id);
   const oldStage = lead.stage;
@@ -1187,6 +1230,15 @@ export const updateStage = async (id, { stage, status, lossReason, reason, notes
     }
     await lead.populate('productId', 'name kva code price basePrice engineMake alternatorMake');
     return formatLeadResponse(lead);
+  }
+
+  if (
+    (lead.stage === 'New' || lead.stage === 'Contacted') &&
+    (targetStage === 'Negotiation' || targetStage === 'Won')
+  ) {
+    const error = new Error('Please mark the lead as Qualified before moving it to Negotiation or Won.');
+    error.statusCode = 422;
+    throw error;
   }
 
   const userRole = (user?.role || user?.roleName || '').toLowerCase();
@@ -1399,17 +1451,19 @@ export const updateStage = async (id, { stage, status, lossReason, reason, notes
         .filter(Boolean)
         .map(idVal => String(idVal?._id || idVal))
     ));
-    await notifyEvent(NOTIFICATION_TYPE.LEAD_STAGE_CHANGED, {
-      stage: stageForNotif,
-      roles: targetRoles,
-      branchId: lead.branchId,
-      recipients: stageRecipients,
-      excludeUserId: actorId,
-      leadId: lead._id.toString(),
-      leadLabel: lead.name || lead.company,
-      actorName: userName,
-      reason: lossReason
-    });
+    if (targetStage !== 'Contacted') {
+      await notifyEvent(NOTIFICATION_TYPE.LEAD_STAGE_CHANGED, {
+        stage: stageForNotif,
+        roles: targetRoles,
+        branchId: lead.branchId,
+        recipients: stageRecipients,
+        excludeUserId: actorId,
+        leadId: lead._id.toString(),
+        leadLabel: lead.name || lead.company,
+        actorName: userName,
+        reason: lossReason
+      });
+    }
   }
 
   try {
@@ -1452,6 +1506,12 @@ export const reassign = async (id, { assignedToId, assignedTo, reason }, user) =
   if (!lead) {
     const error = new Error('Lead not found');
     error.statusCode = 404;
+    throw error;
+  }
+
+  if (lead.stage === 'Won') {
+    const error = new Error('Won leads are locked and cannot be edited.');
+    error.statusCode = 422;
     throw error;
   }
 
