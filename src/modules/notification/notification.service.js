@@ -5,6 +5,11 @@ import { getMessaging } from '../../config/firebase.js';
 
 const VALID_PLATFORMS = ['web', 'android', 'ios'];
 const MAX_DEVICE_TOKENS = 10;
+const INVALID_FCM_ERROR_CODES = new Set([
+  'messaging/registration-token-not-registered',
+  'messaging/invalid-registration-token',
+  'messaging/invalid-argument'
+]);
 
 const normalizePlatformValue = (platform = 'web') => {
   const raw = String(platform || 'web').trim().toLowerCase();
