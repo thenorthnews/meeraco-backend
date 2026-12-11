@@ -168,7 +168,7 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [])
 /**
  * Generate standard JWT token
  */
-export const generateAuthToken = (user, roleName) => {
+export const generateAuthToken = (user, roleName, { isWeb = false } = {}) => {
   const userId = (user._id || user.id).toString();
   const branchId = user.branchId?._id?.toString() || (typeof user.branchId === 'string' ? user.branchId : null);
 
@@ -178,10 +178,11 @@ export const generateAuthToken = (user, roleName) => {
       userId,
       email: user.email,
       role: roleName,
-      branchId
+      branchId,
+      ...(isWeb ? { platform: 'web' } : {})
     },
     getJwtSecret(),
-    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+    { expiresIn: isWeb ? '8h' : (process.env.JWT_EXPIRES_IN || '7d') }
   );
 };
 
@@ -245,7 +246,7 @@ const normalizePlatform = (platform) => {
   return ['web', 'android', 'ios'].includes(p) ? p : 'web';
 };
 
-export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, platform } = {}) => {
+export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, platform, browserName = '', isWeb = false } = {}) => {
   const cleanPhone = cleanPhoneNumber(rawPhone);
   const cleanOtp = String(otp || '').trim();
 
@@ -300,14 +301,14 @@ export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, pla
     $set: updateFields
   });
   if (typeof deviceToken === 'string' && deviceToken.trim()) {
-    const updatedTokens = await upsertUserDeviceToken(user._id, deviceToken, resolvedPlatform, undefined, deviceId);
+    const updatedTokens = await upsertUserDeviceToken(user._id, deviceToken, resolvedPlatform, undefined, deviceId, browserName);
     if (updatedTokens) user.deviceTokens = updatedTokens;
   }
 
   logger.info(`[OTP VERIFIED & CLEARED] Mobile: +91 ${cleanPhone} | User: ${user.name}`);
 
   const roleName = isSuperAdmin ? 'Admin' : (user.roleId?.name || 'User');
-  const token = generateAuthToken(user, roleName);
+  const token = generateAuthToken(user, roleName, { isWeb: isWeb || String(platform || '').toLowerCase() === 'web' });
   const permissionsList = await getUserPermissionsList(user, isSuperAdmin);
 
   user.lastLoginAt = loginDate;
@@ -333,7 +334,7 @@ export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, pla
 /**
  * 📧 Login with Email and Password
  */
-export const loginUser = async ({ email, password, deviceToken, deviceId, platform }) => {
+export const loginUser = async ({ email, password, deviceToken, deviceId, platform, browserName = '', isWeb = false }) => {
   const cleanEmail = String(email || '').toLowerCase().trim();
 
   const user = await User.findOne({ email: cleanEmail }).populate('roleId').populate('branchId');
@@ -356,12 +357,12 @@ export const loginUser = async ({ email, password, deviceToken, deviceId, platfo
   const resolvedPlatform = normalizePlatform(platform);
   await User.findByIdAndUpdate(user._id, { $set: { lastLoginAt: now } });
   if (typeof deviceToken === 'string' && deviceToken.trim()) {
-    const updatedTokens = await upsertUserDeviceToken(user._id, deviceToken, resolvedPlatform, undefined, deviceId);
+    const updatedTokens = await upsertUserDeviceToken(user._id, deviceToken, resolvedPlatform, undefined, deviceId, browserName);
     if (updatedTokens) user.deviceTokens = updatedTokens;
   }
 
   const roleName = isSuperAdmin ? 'Admin' : (user.roleId?.name || 'User');
-  const token = generateAuthToken(user, roleName);
+  const token = generateAuthToken(user, roleName, { isWeb: isWeb || String(platform || '').toLowerCase() === 'web' });
   const permissionsList = await getUserPermissionsList(user, isSuperAdmin);
 
   user.lastLoginAt = now;
@@ -376,10 +377,10 @@ export const loginUser = async ({ email, password, deviceToken, deviceId, platfo
 /**
  * 🚪 Logout User (clears deviceToken & pending OTP)
  */
-export const logoutUser = async (userId, deviceToken = null, deviceId = null) => {
+export const logoutUser = async (userId, deviceToken = null, deviceId = null, platform = null) => {
   if (!userId) return { loggedOut: true, deviceToken: null };
   if (mongoose.Types.ObjectId.isValid(userId)) {
-    await removeUserDeviceToken(userId, deviceToken, deviceId);
+    await removeUserDeviceToken(userId, deviceToken, deviceId, platform);
     await User.findByIdAndUpdate(userId, {
       $set: {
         otp: null,

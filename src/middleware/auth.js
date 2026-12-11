@@ -14,6 +14,9 @@ export const authenticate = async (req, res, next) => {
     try {
       decoded = jwt.verify(token, secret);
     } catch (tokenErr) {
+      if (tokenErr?.name === 'TokenExpiredError') {
+        return unauthorized(res, 'Session expired. Please log in again.');
+      }
       return unauthorized(res, 'Invalid or expired authentication token');
     }
 

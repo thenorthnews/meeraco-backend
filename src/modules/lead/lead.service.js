@@ -1167,7 +1167,8 @@ export const updateLeadDetails = async (id, data, user) => {
           userId: recipientId,
           title: '💬 New Note on Lead',
           message: `${userName} added a note on "${lead.name}": "${data.notes.trim().slice(0, 60)}..."`,
-          type: 'general',
+          type: 'note_added',
+          sendPush: false,
           entityId: lead._id.toString(),
           entityType: 'lead',
           link: `/leads/${lead._id}`

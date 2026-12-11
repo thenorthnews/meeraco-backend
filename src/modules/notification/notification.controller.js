@@ -20,15 +20,16 @@ export const registerDeviceToken = async (req, res) => {
     const userId = req.user?._id || req.user?.id;
     if (!userId) return badRequest(res, 'Authentication required');
 
-    const { token, deviceToken, deviceId, platform, pushNotification } = req.body;
-    const finalToken = deviceToken || token;
+    const { token, deviceToken, fcmToken, deviceId, platform, pushNotification, browserName, browser } = req.body;
+    const finalToken = fcmToken || deviceToken || token;
     if (!finalToken) return badRequest(res, 'Device token is required');
 
     const result = await notifService.registerDeviceToken(userId, {
       deviceToken: finalToken,
       deviceId,
       platform: platform || 'web',
-      pushNotification
+      pushNotification,
+      browserName: browserName || browser || ''
     });
     return ok(res, 'Device token registered successfully', result);
   } catch (error) {

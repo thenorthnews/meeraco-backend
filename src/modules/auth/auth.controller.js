@@ -40,10 +40,19 @@ export const verifyOtp = async (req, res) => {
   try {
     const mobile = req.body?.mobile;
     const otp = req.body?.otp;
-    const deviceToken = req.body?.deviceToken;
+    const deviceToken = req.body?.fcmToken || req.body?.deviceToken;
     const deviceId = req.body?.deviceId;
-    const platform = req.body?.platform;
-    const result = await authService.verifyPhoneOtp(mobile, otp, { deviceToken, deviceId, platform });
+    const headerPlatform = String(req.headers['x-platform'] || '').trim().toLowerCase();
+    const rawPlatform = String(req.body?.platform || headerPlatform || '').trim().toLowerCase();
+    const isWeb = rawPlatform === 'web';
+    const browserName = req.body?.browserName || req.body?.browser || '';
+    const result = await authService.verifyPhoneOtp(mobile, otp, {
+      deviceToken,
+      deviceId,
+      platform: rawPlatform || undefined,
+      browserName,
+      isWeb
+    });
     return ok(res, 'Login successful', result);
   } catch (error) {
     return handleAuthError(res, error, 'Failed to verify OTP');
@@ -62,7 +71,16 @@ export const login = async (req, res) => {
       return badRequest(res, error.details.map(d => d.message).join(', '));
     }
 
-    const result = await authService.loginUser(value);
+    const headerPlatform = String(req.headers['x-platform'] || '').trim().toLowerCase();
+    const rawPlatform = String(req.body?.platform || value.platform || headerPlatform || '').trim().toLowerCase();
+    const isWeb = rawPlatform === 'web';
+    const result = await authService.loginUser({
+      ...value,
+      deviceToken: req.body?.fcmToken || value.deviceToken,
+      platform: rawPlatform || value.platform,
+      browserName: req.body?.browserName || req.body?.browser || '',
+      isWeb
+    });
     return ok(res, 'Login successful', result);
   } catch (error) {
     return handleAuthError(res, error, 'Authentication failed');
@@ -75,9 +93,10 @@ export const login = async (req, res) => {
 export const logout = async (req, res) => {
   try {
     const userId = req.user?.id || req.user?._id;
-    const deviceToken = req.body?.deviceToken || req.body?.token || null;
+    const deviceToken = req.body?.fcmToken || req.body?.deviceToken || req.body?.token || null;
     const deviceId = req.body?.deviceId || null;
-    const result = await authService.logoutUser(userId, deviceToken, deviceId);
+    const platform = req.body?.platform || req.headers['x-platform'] || null;
+    const result = await authService.logoutUser(userId, deviceToken, deviceId, platform);
     return ok(res, 'Logged out successfully', result);
   } catch (error) {
     return handleAuthError(res, error, 'Failed to logout');

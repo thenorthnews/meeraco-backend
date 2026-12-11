@@ -19,8 +19,52 @@ export const upsertUserDeviceToken = async (userId, rawToken, platform = 'web', 
   const finalToken = String(rawToken || '').trim();
   const finalPlatform = normalizePlatformValue(platform);
   const finalDeviceId = rawDeviceId ? String(rawDeviceId).trim() : null;
+  const finalBrowser = String(browserName || '').trim();
   if (!finalToken || !mongoose.Types.ObjectId.isValid(userId)) return null;
 
+  // Web-only: store strictly ONE latest browser token per user (never touch android/ios entries)
+  if (finalPlatform === 'web') {
+    // 1. Remove this web token from any other user's web entries (shared computer safety)
+    await User.updateMany(
+      { _id: { $ne: userId }, 'deviceTokens.token': finalToken },
+      { $pull: { deviceTokens: { token: finalToken, platform: 'web' } } }
+    ).catch(() => {});
+
+    const account = await User.findById(userId).select('deviceTokens').lean();
+    if (!account) return null;
+
+    const existing = Array.isArray(account.deviceTokens) ? account.deviceTokens : [];
+    const prevWebEntry = existing.find(entry => entry?.platform === 'web');
+    const resolvedPush = typeof pushNotification !== 'undefined'
+      ? (pushNotification === true || pushNotification === 'true')
+      : (prevWebEntry ? prevWebEntry.pushNotification !== false : true);
+
+    // 2. Remove ALL existing web entries for this user, then push the single latest web token
+    await User.updateOne(
+      { _id: userId },
+      { $pull: { deviceTokens: { platform: 'web' } } }
+    );
+    const updated = await User.findByIdAndUpdate(
+      userId,
+      {
+        $push: {
+          deviceTokens: {
+            deviceId: finalDeviceId || (prevWebEntry?.deviceId ? prevWebEntry.deviceId.trim() : null),
+            token: finalToken,
+            platform: 'web',
+            browserName: finalBrowser || prevWebEntry?.browserName || '',
+            pushNotification: resolvedPush,
+            updatedAt: new Date()
+          }
+        }
+      },
+      { new: true }
+    ).select('deviceTokens').lean();
+
+    return updated?.deviceTokens || [];
+  }
+
+  // Mobile (android/ios) token logic — untouched
   // Cross-user cleanup: ensure a shared device doesn't send notifications to a previous user
   const pullQuery = finalDeviceId
     ? { $or: [{ token: finalToken }, { deviceId: finalDeviceId }] }
@@ -70,17 +114,22 @@ export const upsertUserDeviceToken = async (userId, rawToken, platform = 'web', 
 /**
  * Remove a specific device token or deviceId on logout (keeps other devices logged in).
  */
-export const removeUserDeviceToken = async (userId, rawToken = null, rawDeviceId = null) => {
+export const removeUserDeviceToken = async (userId, rawToken = null, rawDeviceId = null, platform = null) => {
   if (!mongoose.Types.ObjectId.isValid(userId)) return null;
   const cleanToken = String(rawToken || '').trim();
   const cleanDeviceId = String(rawDeviceId || '').trim();
+  const cleanPlatform = String(platform || '').trim().toLowerCase();
   if (!cleanToken && !cleanDeviceId) return null;
 
   const pullConditions = [];
   if (cleanToken) pullConditions.push({ token: cleanToken });
   if (cleanDeviceId) pullConditions.push({ deviceId: cleanDeviceId });
 
-  const pullQuery = pullConditions.length === 1 ? pullConditions[0] : { $or: pullConditions };
+  const baseMatch = pullConditions.length === 1 ? pullConditions[0] : { $or: pullConditions };
+  const pullQuery = cleanPlatform === 'web'
+    ? { platform: 'web', ...baseMatch }
+    : baseMatch;
+
   await User.updateOne({ _id: userId }, { $pull: { deviceTokens: pullQuery } });
   return true;
 };
@@ -138,7 +187,8 @@ export const sendNotification = async ({
   quoteId = '',
   followUpId = '',
   number = '',
-  actorName = ''
+  actorName = '',
+  sendPush = true
 } = {}) => {
   if (!title || !message) return [];
 
@@ -317,10 +367,23 @@ export const sendNotification = async ({
       ]);
       const notificationUnreadCount = Math.max(0, unreadCount - followUpUnreadCount);
 
-      const pushEnabled = enabledDevices.length > 0;
-      const validFcmTokens = [...new Set(userTokens.filter(t => t && !t.startsWith('web_')))];
+      const NO_PUSH_TYPES = new Set([
+        NOTIFICATION_TYPE.NEW_LEAD_CREATED,
+        NOTIFICATION_TYPE.LEAD_ASSIGNED,
+        NOTIFICATION_TYPE.LEAD_REASSIGNED_NEW,
+        NOTIFICATION_TYPE.LEAD_REASSIGNED_OLD,
+        NOTIFICATION_TYPE.LEAD_STAGE_CHANGED,
+        'lead_qualified',
+        NOTIFICATION_TYPE.QUOTATION_SENT,
+        'note_added'
+      ]);
+      const shouldSendPush = sendPush !== false && !NO_PUSH_TYPES.has(String(type || '').toLowerCase());
+      const pushEnabled = shouldSendPush && enabledDevices.length > 0;
+      const validFcmTokens = shouldSendPush
+        ? [...new Set(userTokens.filter(t => t && !t.startsWith('web_')))]
+        : [];
 
-      if (validFcmTokens.length > 0) {
+      if (shouldSendPush && validFcmTokens.length > 0) {
         const { token: _t, ...msgPayload } = fcmPayload.message;
         const tag = String(notif._id || `${type}-${entityIdStr || ''}`);
         msgPayload.data = { ...(msgPayload.data || {}), recipientId: String(targetUid), tag };
@@ -337,7 +400,8 @@ export const sendNotification = async ({
         io.to(`user:${targetUid}`).emit('notification:new', {
           notification: emittedNotification,
           fcmPayload: pushEnabled ? fcmPayload : null,
-          fcmPayloads: fcmPayloads,
+          fcmPayloads: pushEnabled ? fcmPayloads : [],
+          sendPush: shouldSendPush,
           unreadCount,
           totalUnreadCount: unreadCount,
           notificationUnreadCount,
@@ -345,6 +409,7 @@ export const sendNotification = async ({
         });
         io.emit('notification:broadcast', {
           userId: targetUid,
+          sendPush: shouldSendPush,
           unreadCount,
           totalUnreadCount: unreadCount,
           notificationUnreadCount,
