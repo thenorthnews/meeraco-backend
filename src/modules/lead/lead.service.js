@@ -29,7 +29,12 @@ export const formatLeadResponse = (l, extra = {}) => {
   const assignedById = l.assignedById?._id
     ? l.assignedById._id.toString()
     : (l.assignedById ? l.assignedById.toString() : null);
-  const assignedBy = l.assignedBy || l.assignedByName || l.assignedById?.name || 'Admin';
+  const assignedBy =
+    (typeof l.assignedBy === 'object' ? (l.assignedBy?.name || l.assignedBy?.fullName) : l.assignedBy) ||
+    l.assignedByName ||
+    l.assignedById?.name ||
+    l.createdById?.name ||
+    '—';
 
   const createdById = l.createdById?._id
     ? l.createdById._id.toString()
@@ -688,9 +693,9 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
     Lead.find(query)
       .select('-activity')
       .populate('productId', 'name kva code price basePrice engineMake alternatorMake')
-      .populate('assignedToId', 'name email mobile branchId')
-      .populate('assignedById', 'name email mobile branchId')
-      .populate('createdById', 'name email mobile branchId')
+      .populate('assignedToId', 'name email mobile branchId roleId')
+      .populate('assignedById', 'name email mobile branchId roleId')
+      .populate('createdById', 'name email mobile branchId roleId')
       .populate('branchId', 'name code districts states')
       .populate('customerId', 'name companyName customerNumber')
       .populate('quotationId')
@@ -714,7 +719,7 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
 
   const leads = rawLeads.map(l => {
     const resolvedAssignedTo = l.assignedToId?.name || defaultOwnerName;
-    const resolvedAssignedBy = l.assignedById?.name || l.createdById?.name || defaultOwnerName;
+    const resolvedAssignedBy = l.assignedById?.name || l.createdById?.name || '—';
 
     const { branchId: resolvedBranchId, branch: resolvedBranchName } = resolveBranchInfo(l, allBranchesList);
 
@@ -768,9 +773,9 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
 export const fetchLeadById = async (id, user) => {
   const lead = await Lead.findById(id)
     .populate('productId', 'name kva code price basePrice engineMake alternatorMake specs')
-    .populate('assignedToId', 'name email mobile')
-    .populate('assignedById', 'name email mobile')
-    .populate('createdById', 'name email mobile')
+    .populate('assignedToId', 'name email mobile roleId')
+    .populate('assignedById', 'name email mobile roleId')
+    .populate('createdById', 'name email mobile roleId')
     .populate('branchId', 'name code')
     .populate('customerId', 'name companyName customerNumber')
     .populate('quotationId')
@@ -799,22 +804,24 @@ export const fetchLeadById = async (id, user) => {
   return formatLeadResponse(lead, {
     productId: resolvedProductId,
     assignedTo: lead.assignedToId?.name || defaultOwner,
-    assignedBy: lead.assignedById?.name || lead.createdById?.name || defaultOwner,
+    assignedBy: lead.assignedById?.name || lead.createdById?.name || '—',
     branch: lead.branchId?.name || '—'
   });
 };
 
 export const createNewLead = async (data, user) => {
   const leadNumber = await generateLeadNumber();
-  let userId = toValidObjectId(data.createdById) || toValidObjectId(user?._id || user?.id);
+  const authUserId = toValidObjectId(user?._id || user?.id);
+  let userId = authUserId || toValidObjectId(data.createdById);
   if (!userId) {
     const adminUser = await User.findOne({ email: 'owner@meeraco.demo' }) || await User.findOne();
     if (adminUser) userId = adminUser._id;
   }
-  const userName = data.createdByName || data.createdBy || user?.name || 'User';
+  const userName = user?.name || data.createdByName || data.createdBy || 'User';
 
   const assignedToId = toValidObjectId(data.assignedToId) || toValidObjectId(data.assignedTo) || userId;
-  const assignedById = toValidObjectId(data.assignedById) || toValidObjectId(data.assignedBy) || userId;
+  // Always attribute initial lead creation to the authenticated creator regardless of role
+  const assignedById = authUserId || toValidObjectId(data.assignedById) || toValidObjectId(data.assignedBy) || userId;
   const contactName = data.name || data.contactPerson || 'Unnamed Lead';
 
   let assignedToName = 'Unassigned';
@@ -822,7 +829,7 @@ export const createNewLead = async (data, user) => {
     const target = await User.findById(assignedToId).select('name');
     if (target?.name) assignedToName = target.name;
   }
-  let assignedByName = (typeof data.assignedBy === 'string' && !toValidObjectId(data.assignedBy)) ? data.assignedBy : userName;
+  let assignedByName = userName;
   if (assignedById) {
     const assigner = await User.findById(assignedById).select('name');
     if (assigner?.name) assignedByName = assigner.name;
@@ -953,20 +960,28 @@ export const createNewLead = async (data, user) => {
     assignedToName
   });
 
+  await lead.populate([
+    { path: 'productId', select: 'name kva code price basePrice engineMake alternatorMake' },
+    { path: 'assignedToId', select: 'name email mobile branchId roleId' },
+    { path: 'assignedById', select: 'name email mobile branchId roleId' },
+    { path: 'createdById', select: 'name email mobile branchId roleId' },
+    { path: 'branchId', select: 'name code' }
+  ]);
+
+  const formattedLead = formatLeadResponse(lead, {
+    assignedTo: assignedToName,
+    assignedBy: assignedByName
+  });
+
   const io = getIO();
   if (io) {
-    io.emit('lead:created', lead);
+    io.emit('lead:created', formattedLead);
     console.log(`⚡ [Realtime][Lead] lead:created emitted | leadId=${lead._id} assignedTo=${targetAssigneeId || 'none'} by=${assignedByName}`);
   } else {
     console.warn(`⚠️ [Realtime][Lead] getIO() is null on lead:created | leadId=${lead._id}`);
   }
 
-  await lead.populate('productId', 'name kva code price basePrice engineMake alternatorMake');
-
-  return formatLeadResponse(lead, {
-    assignedTo: assignedToName,
-    assignedBy: assignedByName
-  });
+  return formattedLead;
 };
 
 export const updateLeadDetails = async (id, data, user) => {
@@ -1165,20 +1180,26 @@ export const updateLeadDetails = async (id, data, user) => {
 
   await lead.save();
 
-  await lead.populate('productId', 'name kva code price basePrice engineMake alternatorMake');
+  await lead.populate([
+    { path: 'productId', select: 'name kva code price basePrice engineMake alternatorMake' },
+    { path: 'assignedToId', select: 'name email mobile branchId roleId' },
+    { path: 'assignedById', select: 'name email mobile branchId roleId' },
+    { path: 'createdById', select: 'name email mobile branchId roleId' },
+    { path: 'branchId', select: 'name code' }
+  ]);
+
+  const formattedUpdated = formatLeadResponse(lead);
 
   try {
     const io = getIO();
     if (io) {
-      io.emit('lead:updated', lead);
+      io.emit('lead:updated', formattedUpdated);
     }
   } catch (err) {
     logger.warn('Failed to emit lead:updated socket event:', err.message);
   }
 
-  await lead.populate('productId', 'name kva code price basePrice engineMake alternatorMake');
-
-  return formatLeadResponse(lead);
+  return formattedUpdated;
 };
 
 export const updateStage = async (id, { stage, status, lossReason, reason, notes }, user) => {
