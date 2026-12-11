@@ -392,8 +392,32 @@ export const sendNotification = async ({
           notification: { ...(msgPayload.webpush?.notification || {}), tag }
         };
         getMessaging().sendEachForMulticast({ tokens: validFcmTokens, ...msgPayload })
-          .then(r => console.log(`📲 [Firebase][FCM] Sent=${r.successCount}/${validFcmTokens.length} Failed=${r.failureCount}`))
-          .catch(err => console.warn('⚠️ [Firebase][FCM] Error:', err.message));
+          .then(async (r) => {
+            console.log(`📲 [Firebase][FCM] Sent=${r.successCount}/${validFcmTokens.length} Failed=${r.failureCount}`);
+            if (r.failureCount > 0 && Array.isArray(r.responses)) {
+              const staleTokens = [];
+              r.responses.forEach((resp, idx) => {
+                if (!resp.success) {
+                  const badToken = validFcmTokens[idx] || '';
+                  const tokenPreview = badToken ? `${badToken.slice(0, 12)}...${badToken.slice(-6)}` : 'empty';
+                  console.error(
+                    `❌ [Firebase][FCM] Failed for user:${targetUid} | token=${tokenPreview} | code=${resp.error?.code || 'unknown'} | message=${resp.error?.message || 'No error message'}`
+                  );
+                  if (resp.error?.code && INVALID_FCM_ERROR_CODES.has(resp.error.code) && badToken) {
+                    staleTokens.push(badToken);
+                  }
+                }
+              });
+              if (staleTokens.length > 0) {
+                await User.updateOne(
+                  { _id: targetUid },
+                  { $pull: { deviceTokens: { token: { $in: staleTokens } } } }
+                ).catch(() => {});
+                console.log(`🧹 [Firebase][FCM] Pruned ${staleTokens.length} stale/unregistered token(s) for user:${targetUid}`);
+              }
+            }
+          })
+          .catch(err => console.error('⚠️ [Firebase][FCM] Error:', err?.code || '', err?.message || err));
       }
 
       if (io) {
