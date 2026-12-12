@@ -625,9 +625,11 @@ export const notifyEvent = async (eventType, data = {}) => {
         const isMgr = Boolean(data.isManagerSubmitting);
         const approvalTarget = isMgr ? 'Admin' : 'Sales Manager';
         return {
+          recipients: Array.isArray(data.recipients) ? data.recipients : [],
           roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
           branchId: data.branchId || null,
           excludeUserId: data.excludeUserId || null,
+          excludeUserIds: Array.isArray(data.excludeUserIds) ? data.excludeUserIds : [],
           title: `Quotation Awaiting ${approvalTarget} Approval`,
           message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" submitted for approval by ${data.actorName || 'Sales Rep'}.`,
           type,

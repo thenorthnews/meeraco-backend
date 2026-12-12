@@ -1047,21 +1047,31 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
           io.emit('lead:updated', lead);
         }
 
-        // Notify stakeholders excluding the acting user (only on transition to Sent)
+        // Notify stakeholders based on actor role (never notify the acting user)
         if (prevStatus !== 'Sent') {
           const actorIdStr = userId ? String(userId?._id || userId) : null;
-          const assignedUser = lead.assignedToId
-            ? await User.findById(lead.assignedToId).select('managerId').lean()
-            : null;
-          const recipientIds = Array.from(new Set(
-            [quote.createdById, lead.assignedToId, lead.createdById, assignedUser?.managerId]
-              .filter(Boolean)
-              .map(idVal => String(idVal?._id || idVal))
-              .filter(idStr => !actorIdStr || idStr !== actorIdStr)
-          ));
+          const assignedIdStr = lead.assignedToId ? String(lead.assignedToId?._id || lead.assignedToId) : null;
+          const creatorIdStr = quote.createdById ? String(quote.createdById?._id || quote.createdById) : null;
+
+          let sentRoles = [];
+          let sentRecipients = [];
+          if (isActorAdmin) {
+            // Admin -> notify only assigned user (fallback quote creator)
+            sentRoles = [];
+            sentRecipients = [assignedIdStr || creatorIdStr].filter(idStr => idStr && idStr !== actorIdStr);
+          } else if (isActorManager) {
+            // Manager -> notify Admin + assigned executive
+            sentRoles = ['admin'];
+            sentRecipients = [assignedIdStr, creatorIdStr].filter(idStr => idStr && idStr !== actorIdStr);
+          } else {
+            // Executive -> notify Manager + Admin
+            sentRoles = ['admin', 'manager'];
+            sentRecipients = [];
+          }
+
           await notifyEvent(NOTIFICATION_TYPE.QUOTATION_SENT, {
-            roles: targetRoles,
-            recipients: recipientIds,
+            roles: sentRoles,
+            recipients: Array.from(new Set(sentRecipients)),
             branchId: quote.branchId || lead.branchId,
             excludeUserId: actorIdStr,
             excludeUserIds: actorIdStr ? [actorIdStr] : [],
@@ -1151,13 +1161,32 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
           io.emit('lead:updated', lead);
         }
 
-        // Notify Sales Manager & Admin (excluding submitter & submitter's own admin/manager role)
+        // Notify stakeholders based on actor role (never notify the acting user)
         if (prevStatus !== 'Pending Approval') {
+          const actorIdStr = userId ? String(userId?._id || userId) : null;
+          const assignedIdStr = lead.assignedToId ? String(lead.assignedToId?._id || lead.assignedToId) : null;
+          const creatorIdStr = quote.createdById ? String(quote.createdById?._id || quote.createdById) : null;
+
+          let approvalRoles = [];
+          let approvalRecipients = [];
+          if (isActorAdmin) {
+            approvalRoles = [];
+            approvalRecipients = [assignedIdStr || creatorIdStr].filter(idStr => idStr && idStr !== actorIdStr);
+          } else if (isActorManager) {
+            approvalRoles = ['admin'];
+            approvalRecipients = [assignedIdStr, creatorIdStr].filter(idStr => idStr && idStr !== actorIdStr);
+          } else {
+            approvalRoles = ['admin', 'manager'];
+            approvalRecipients = [];
+          }
+
           await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
             isManagerSubmitting,
-            roles: targetRoles,
+            roles: approvalRoles,
+            recipients: Array.from(new Set(approvalRecipients)),
             branchId: quote.branchId || lead.branchId,
-            excludeUserId: userId ? String(userId) : null,
+            excludeUserId: actorIdStr,
+            excludeUserIds: actorIdStr ? [actorIdStr] : [],
             quoteId: quote._id.toString(),
             quoteNumber: quote.quoteNumber,
             leadId: lead._id.toString(),
