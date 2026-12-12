@@ -522,12 +522,14 @@ export const updateQuotationContent = async (id, data, user = null) => {
     }
   }
 
-  // If quotation is awaiting manager approval, notify Managers and Admins
+  // If quotation is awaiting manager approval, notify Managers and Admins (excluding acting user)
   if (quote.status === 'Pending Approval' || quote.approvalStatus === 'Pending') {
     const linkedLead = quote.leadId ? await Lead.findById(quote.leadId).select('name company branchId') : null;
+    const actorId = user?._id || user?.id ? String(user._id || user.id) : null;
     await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
       isManagerSubmitting: false,
       branchId: quote.branchId || linkedLead?.branchId,
+      excludeUserId: actorId,
       quoteId: quote._id.toString(),
       quoteNumber: quote.quoteNumber,
       leadId: linkedLead?._id?.toString(),
@@ -866,9 +868,11 @@ export const createNewQuotation = async (data, creator) => {
   if (quote.status === 'Pending Approval' || quote.approvalStatus === 'Pending') {
     const submitterRole = (creator?.roleId?.name || creator?.role || '').toLowerCase();
     const isManagerSubmitting = submitterRole.includes('manager');
+    const actorId = creator?._id || creator?.id ? String(creator._id || creator.id) : null;
     await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
       isManagerSubmitting,
       branchId: quote.branchId || syncedLead?.branchId,
+      excludeUserId: actorId,
       quoteId: quote._id.toString(),
       quoteNumber: quote.quoteNumber,
       leadId: syncedLead?._id?.toString() || (quote.leadId ? quote.leadId.toString() : undefined),
@@ -1043,9 +1047,9 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
           io.emit('lead:updated', lead);
         }
 
-        // Notify stakeholders excluding actor & actor's own admin/manager role (only on transition to Sent)
+        // Notify stakeholders excluding the acting user (only on transition to Sent)
         if (prevStatus !== 'Sent') {
-          const actorIdStr = userId ? String(userId) : null;
+          const actorIdStr = userId ? String(userId?._id || userId) : null;
           const assignedUser = lead.assignedToId
             ? await User.findById(lead.assignedToId).select('managerId').lean()
             : null;
@@ -1060,6 +1064,7 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
             recipients: recipientIds,
             branchId: quote.branchId || lead.branchId,
             excludeUserId: actorIdStr,
+            excludeUserIds: actorIdStr ? [actorIdStr] : [],
             quoteId: quote._id.toString(),
             quoteNumber: quote.quoteNumber,
             leadId: lead._id.toString(),

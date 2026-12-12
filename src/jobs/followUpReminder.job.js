@@ -39,7 +39,7 @@ export const runFollowUpReminderCheck = async () => {
         { reminder2Sent: { $ne: true } }
       ]
     })
-      .select('_id leadId createdById type followUpAt reminder30Sent reminder2Sent')
+      .select('_id leadId assignedToId createdById type followUpAt reminder30Sent reminder2Sent')
       .lean();
 
     if (!candidates.length) return;
@@ -54,7 +54,7 @@ export const runFollowUpReminderCheck = async () => {
       const dueMs = new Date(f.followUpAt).getTime();
       const diffMs = dueMs - now;
       const linkedLead = f.leadId ? leadMap.get(f.leadId.toString()) : null;
-      const targetUserId = linkedLead?.assignedToId || f.createdById;
+      const targetUserId = f.assignedToId || linkedLead?.assignedToId || f.createdById;
       if (!targetUserId) continue;
 
       const commonData = {

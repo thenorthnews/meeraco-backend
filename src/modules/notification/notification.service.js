@@ -197,17 +197,24 @@ export const sendNotification = async ({
 } = {}) => {
   if (!title || !message) return [];
 
+  const normalizeId = val => {
+    if (!val) return '';
+    return String(val._id || val.id || val).trim();
+  };
+
   const targetIds = new Set();
 
   // 1. Direct single userId
-  if (userId) {
-    targetIds.add(userId.toString());
+  const normalizedUserId = normalizeId(userId);
+  if (normalizedUserId) {
+    targetIds.add(normalizedUserId);
   }
 
   // 2. Direct recipients list
   if (Array.isArray(recipients)) {
     recipients.forEach(r => {
-      if (r) targetIds.add(r.toString());
+      const normalized = normalizeId(r);
+      if (normalized) targetIds.add(normalized);
     });
   }
 
@@ -245,13 +252,15 @@ export const sendNotification = async ({
     }
   }
 
-  // Exclude requester / specified users if requested
-  if (excludeUserId) {
-    targetIds.delete(excludeUserId.toString());
+  // Exclude requester / specified users if requested (applies to both in-app and FCM push)
+  const normalizedExcludeId = normalizeId(excludeUserId);
+  if (normalizedExcludeId) {
+    targetIds.delete(normalizedExcludeId);
   }
   if (Array.isArray(excludeUserIds)) {
     excludeUserIds.forEach(id => {
-      if (id) targetIds.delete(id.toString());
+      const normalized = normalizeId(id);
+      if (normalized) targetIds.delete(normalized);
     });
   }
 
@@ -649,6 +658,7 @@ export const notifyEvent = async (eventType, data = {}) => {
           roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
           branchId: data.branchId || null,
           excludeUserId: data.excludeUserId || null,
+          excludeUserIds: Array.isArray(data.excludeUserIds) ? data.excludeUserIds : [],
           title: 'Quotation Sent to Client',
           message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" has been SENT to client by ${data.actorName || 'User'}. Deal is now in Negotiation!`,
           type,
@@ -673,6 +683,7 @@ export const notifyEvent = async (eventType, data = {}) => {
         if (!data.userId) return null;
         return {
           userId: data.userId,
+          excludeUserId: data.excludeUserId || null,
           title: `Follow-Up Scheduled (${data.followUpType || 'Follow-Up'})`,
           message: `${data.followUpType || 'Follow-Up'} scheduled for "${leadLabel}" on ${data.formattedDate || ''} by ${data.actorName || 'Manager'}.${data.noteText ? ` Note: ${data.noteText}` : ''}`,
           type,
@@ -737,7 +748,8 @@ export const notifyEvent = async (eventType, data = {}) => {
       followUpId: data.followUpId || '',
       number: data.number || data.quoteNumber || data.leadNumber || '',
       actorName: data.actorName || '',
-      ...payload
+      ...payload,
+      excludeUserId: payload.excludeUserId || data.excludeUserId || data.actorId || null
     });
   } catch (err) {
     console.warn(`notifyEvent(${eventType}) error:`, err.message);

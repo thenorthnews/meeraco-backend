@@ -197,7 +197,10 @@ export const createNewFollowUp = async (data, user = null) => {
     ? await Lead.findById(validLeadId).select('name company assignedToId').lean()
     : null;
   const creatorId = user?._id || user?.id || null;
-  const assignedToId = linkedLead?.assignedToId || creatorId || null;
+  const explicitAssignee = data.assignedToId || data.assignedTo;
+  const assignedToId = (explicitAssignee && mongoose.Types.ObjectId.isValid(explicitAssignee))
+    ? explicitAssignee
+    : (linkedLead?.assignedToId || creatorId || null);
 
   const followUp = await FollowUp.create({
     leadId: validLeadId,
@@ -229,15 +232,18 @@ export const createNewFollowUp = async (data, user = null) => {
       console.warn('Lead activity log on follow-up note:', err.message);
     }
 
-    // Notify assigned sales executive of scheduled follow-up
-    if (linkedLead?.assignedToId) {
+    // Notify ONLY the assigned user of scheduled follow-up (skip if acting user === assignedTo)
+    const targetAssigneeId = assignedToId ? String(assignedToId) : null;
+    const actorId = creatorId ? String(creatorId) : null;
+    if (targetAssigneeId && targetAssigneeId !== actorId) {
       const creatorName = user?.name || 'Manager';
       const formattedDate = targetDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
       await notifyEvent(NOTIFICATION_TYPE.FOLLOWUP_SCHEDULED, {
-        userId: linkedLead.assignedToId,
+        userId: targetAssigneeId,
+        excludeUserId: actorId,
         followUpId: followUp._id.toString(),
-        leadId: linkedLead._id.toString(),
-        leadLabel: linkedLead.name || linkedLead.company || 'Lead',
+        leadId: linkedLead?._id ? linkedLead._id.toString() : '',
+        leadLabel: linkedLead?.name || linkedLead?.company || 'Lead',
         followUpType: type,
         formattedDate,
         actorName: creatorName,
@@ -290,8 +296,16 @@ export const updateFollowUpContent = async (id, data, user = null) => {
   if (data.status) followUp.status = data.status;
   if (data.outcome !== undefined) followUp.outcome = (data.outcome || '').trim();
   if (data.doneAt !== undefined) followUp.doneAt = data.doneAt ? new Date(data.doneAt) : null;
+  const updatedAssignee = data.assignedToId || data.assignedTo;
+  if (updatedAssignee && mongoose.Types.ObjectId.isValid(updatedAssignee)) {
+    followUp.assignedToId = updatedAssignee;
+  }
 
   await followUp.save();
+
+  const linkedLeadForUpdate = followUp.leadId
+    ? await Lead.findById(followUp.leadId).select('name company assignedToId').lean()
+    : null;
 
   if (followUp.leadId) {
     try {
@@ -312,6 +326,28 @@ export const updateFollowUpContent = async (id, data, user = null) => {
     } catch (err) {
       console.warn('Lead activity log on follow-up update:', err.message);
     }
+  }
+
+  // Notify ONLY the assigned user on follow-up update (skip if acting user === assignedTo)
+  const updateActorId = user?._id || user?.id ? String(user._id || user.id) : null;
+  const updateTargetId = followUp.assignedToId
+    ? String(followUp.assignedToId)
+    : (linkedLeadForUpdate?.assignedToId ? String(linkedLeadForUpdate.assignedToId) : null);
+  if (updateTargetId && updateTargetId !== updateActorId && followUp.status !== 'Completed') {
+    const formattedDate = followUp.followUpAt
+      ? new Date(followUp.followUpAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+      : '';
+    await notifyEvent(NOTIFICATION_TYPE.FOLLOWUP_SCHEDULED, {
+      userId: updateTargetId,
+      excludeUserId: updateActorId,
+      followUpId: followUp._id.toString(),
+      leadId: followUp.leadId ? followUp.leadId.toString() : '',
+      leadLabel: linkedLeadForUpdate?.name || linkedLeadForUpdate?.company || 'Lead',
+      followUpType: followUp.type,
+      formattedDate,
+      actorName: user?.name || 'User',
+      noteText: followUp.followNotes || ''
+    });
   }
 
   return {

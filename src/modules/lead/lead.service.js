@@ -984,6 +984,55 @@ export const createNewLead = async (data, user) => {
   return formattedLead;
 };
 
+const hasReassignLeadsPermission = user => {
+  if (!user) return false;
+  const roleStr = String(
+    (typeof user.role === 'string' ? user.role : user.role?.name || user.role?.code) ||
+    user.roleName ||
+    user.roleId?.name ||
+    (typeof user.roleId === 'string' ? user.roleId : '') ||
+    ''
+  ).toLowerCase();
+
+  if (roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner')) {
+    return true;
+  }
+
+  const userRole = user.roleId && typeof user.roleId === 'object' ? user.roleId : {};
+  const permsList = Array.isArray(userRole.permissionsList) ? userRole.permissionsList : [];
+  if (permsList.includes('reassign_leads') || permsList.includes('reassignLeads')) {
+    return true;
+  }
+
+  if (userRole.simplifiedPermissions && typeof userRole.simplifiedPermissions === 'object') {
+    if (userRole.simplifiedPermissions.reassign_leads === true || userRole.simplifiedPermissions.reassignLeads === true) {
+      return true;
+    }
+    if (userRole.simplifiedPermissions.reassign_leads === false || userRole.simplifiedPermissions.reassignLeads === false) {
+      return false;
+    }
+  }
+
+  const reassignActions = userRole.permissions?.reassign;
+  if (Array.isArray(reassignActions)) {
+    return reassignActions.includes('edit');
+  }
+
+  return false;
+};
+
+const isAdminOrManager = user => {
+  if (!user) return false;
+  const roleStr = String(
+    (typeof user.role === 'string' ? user.role : user.role?.name || user.role?.code) ||
+    user.roleName ||
+    user.roleId?.name ||
+    (typeof user.roleId === 'string' ? user.roleId : '') ||
+    ''
+  ).toLowerCase();
+  return roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('manager');
+};
+
 export const updateLeadDetails = async (id, data, user) => {
   const lead = await Lead.findById(id);
   if (!lead) {
@@ -992,10 +1041,23 @@ export const updateLeadDetails = async (id, data, user) => {
     throw error;
   }
 
-  if (lead.stage === 'Won') {
-    const error = new Error('Won leads are locked and cannot be edited.');
-    error.statusCode = 422;
-    throw error;
+  const isWonLead = lead.stage === 'Won' || lead.status === 'Won';
+  if (isWonLead) {
+    const allowedWonKeys = new Set(['assignedTo', 'assignedToId', 'assignedBy', 'assignedById']);
+    const providedKeys = Object.keys(data || {}).filter(k => data[k] !== undefined);
+    const isAssignOnly = providedKeys.length > 0 && providedKeys.every(k => allowedWonKeys.has(k));
+
+    if (!isAssignOnly) {
+      const error = new Error('Won leads are locked and cannot be edited.');
+      error.statusCode = 422;
+      throw error;
+    }
+
+    if (!isAdminOrManager(user)) {
+      const error = new Error('Only Admin or Manager can reassign a Won lead.');
+      error.statusCode = 403;
+      throw error;
+    }
   }
 
   const userName = user?.name || 'User';
@@ -1079,6 +1141,11 @@ export const updateLeadDetails = async (id, data, user) => {
   const oldAssignedToId = lead.assignedToId ? String(lead.assignedToId) : null;
   const newAssignee = data.assignedToId || data.assignedTo;
   if (newAssignee && String(newAssignee) !== String(lead.assignedToId)) {
+    if (!hasReassignLeadsPermission(user)) {
+      const error = new Error('You do not have permission to reassign leads.');
+      error.statusCode = 403;
+      throw error;
+    }
     if (mongoose.Types.ObjectId.isValid(newAssignee)) {
       lead.assignedToId = newAssignee;
       const assigner = data.assignedById || data.assignedBy || userId;
@@ -1512,6 +1579,12 @@ export const updateStage = async (id, { stage, status, lossReason, reason, notes
 };
 
 export const reassign = async (id, { assignedToId, assignedTo, reason }, user) => {
+  if (!hasReassignLeadsPermission(user)) {
+    const error = new Error('You do not have permission to reassign leads.');
+    error.statusCode = 403;
+    throw error;
+  }
+
   const targetId = assignedToId || assignedTo;
   if (!targetId || !mongoose.Types.ObjectId.isValid(targetId)) {
     const error = new Error('Invalid user ID for reassignment');
@@ -1530,9 +1603,10 @@ export const reassign = async (id, { assignedToId, assignedTo, reason }, user) =
     throw error;
   }
 
-  if (lead.stage === 'Won') {
-    const error = new Error('Won leads are locked and cannot be edited.');
-    error.statusCode = 422;
+  const isWonLead = lead.stage === 'Won' || lead.status === 'Won';
+  if (isWonLead && !isAdminOrManager(user)) {
+    const error = new Error('Only Admin or Manager can reassign a Won lead.');
+    error.statusCode = 403;
     throw error;
   }
 
