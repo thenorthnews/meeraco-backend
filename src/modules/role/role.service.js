@@ -151,7 +151,7 @@ export const fetchAllRoles = async () => {
 
   // Ensure all existing roles in MongoDB have permissionsList populated
   for (const r of roles) {
-    if (!Array.isArray(r.permissionsList) || r.permissionsList.length === 0) {
+    if (!Array.isArray(r.permissionsList)) {
       let defaultPerms = [];
       const norm = (r.name || '').toLowerCase();
       if (norm.includes('admin')) {
@@ -332,17 +332,16 @@ export const updateRolePermission = async (roleId, data) => {
     throw error;
   }
 
-  if (role.name === 'Admin' || role.id === 'admin') {
-    return await fetchRoleById(role._id);
-  }
-
-  // Update permissionsList or simplifiedPermissions if supplied
+  // Update permissionsList or simplifiedPermissions if supplied (applies to ALL roles, including Admin)
   const updateFields = {};
   if (Array.isArray(data.permissionsList)) {
     updateFields.permissionsList = data.permissionsList;
+    updateFields.simplifiedPermissions = getSimplifiedPermissions(data.permissionsList);
   }
   if (data.simplifiedPermissions && typeof data.simplifiedPermissions === 'object') {
-    updateFields.simplifiedPermissions = data.simplifiedPermissions;
+    const perms = Object.keys(data.simplifiedPermissions).filter(k => Boolean(data.simplifiedPermissions[k]));
+    updateFields.permissionsList = perms;
+    updateFields.simplifiedPermissions = getSimplifiedPermissions(perms);
   }
 
   if (Object.keys(updateFields).length > 0) {
