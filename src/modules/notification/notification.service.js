@@ -272,11 +272,26 @@ export const sendNotification = async ({
   const io = getIO();
 
   const targetIdList = Array.from(targetIds);
+  const excludedIdList = Array.from(new Set([
+    ...(normalizedExcludeId ? [normalizedExcludeId] : []),
+    ...(Array.isArray(excludeUserIds) ? excludeUserIds.map(normalizeId).filter(Boolean) : [])
+  ]));
   console.log(`🔔 [Realtime][Notification] Dispatching | type=${type} targets=[${targetIdList.join(',')}] excluded=${excludeUserId || 'none'} io=${Boolean(io)}`);
-  const targetUsers = await User.find({ _id: { $in: targetIdList } })
-    .select('_id deviceTokens')
-    .lean()
-    .catch(() => []);
+  const [targetUsers, excludedUsers] = await Promise.all([
+    User.find({ _id: { $in: targetIdList } }).select('_id deviceTokens').lean().catch(() => []),
+    excludedIdList.length > 0
+      ? User.find({ _id: { $in: excludedIdList } }).select('_id deviceTokens').lean().catch(() => [])
+      : Promise.resolve([])
+  ]);
+  const excludedTokens = new Set();
+  excludedUsers.forEach(u => {
+    if (Array.isArray(u.deviceTokens)) {
+      u.deviceTokens.forEach(entry => {
+        const t = String(entry?.token || '').trim();
+        if (t) excludedTokens.add(t);
+      });
+    }
+  });
   const devicesByUserId = new Map(
     targetUsers.map(u => {
       const unique = [];
@@ -286,7 +301,7 @@ export const sendNotification = async ({
           const t = String(entry?.token || '').trim();
           const p = String(entry?.platform || 'web').trim().toLowerCase();
           const devicePushOn = entry?.pushNotification !== false;
-          if (t && !seen.has(t)) {
+          if (t && !seen.has(t) && !excludedTokens.has(t)) {
             seen.add(t);
             unique.push({ token: t, platform: p, pushNotification: devicePushOn });
           }
