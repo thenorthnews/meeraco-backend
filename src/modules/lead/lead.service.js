@@ -984,8 +984,33 @@ export const createNewLead = async (data, user) => {
   return formattedLead;
 };
 
-const hasReassignLeadsPermission = user => {
+const hasCreateEditLeadsPermission = user => {
   if (!user) return false;
+
+  const userRole = user.roleId && typeof user.roleId === 'object' ? user.roleId : {};
+  const hasSimplifiedObj =
+    userRole.simplifiedPermissions &&
+    typeof userRole.simplifiedPermissions === 'object' &&
+    Object.keys(userRole.simplifiedPermissions).length > 0;
+  const hasPermsList = Array.isArray(userRole.permissionsList);
+
+  if (hasSimplifiedObj) {
+    if (userRole.simplifiedPermissions.create_edit_leads === true || userRole.simplifiedPermissions.createEditLeads === true) {
+      return true;
+    }
+    if (userRole.simplifiedPermissions.create_edit_leads === false || userRole.simplifiedPermissions.createEditLeads === false) {
+      return false;
+    }
+  }
+  if (hasPermsList) {
+    return userRole.permissionsList.includes('create_edit_leads') || userRole.permissionsList.includes('createEditLeads');
+  }
+
+  const leadActions = userRole.permissions?.leads;
+  if (Array.isArray(leadActions)) {
+    return leadActions.includes('create') || leadActions.includes('edit');
+  }
+
   const roleStr = String(
     (typeof user.role === 'string' ? user.role : user.role?.name || user.role?.code) ||
     user.roleName ||
@@ -993,18 +1018,20 @@ const hasReassignLeadsPermission = user => {
     (typeof user.roleId === 'string' ? user.roleId : '') ||
     ''
   ).toLowerCase();
+  return roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner');
+};
 
-  if (roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner')) {
-    return true;
-  }
+const hasReassignLeadsPermission = user => {
+  if (!user) return false;
 
   const userRole = user.roleId && typeof user.roleId === 'object' ? user.roleId : {};
-  const permsList = Array.isArray(userRole.permissionsList) ? userRole.permissionsList : [];
-  if (permsList.includes('reassign_leads') || permsList.includes('reassignLeads')) {
-    return true;
-  }
+  const hasSimplifiedObj =
+    userRole.simplifiedPermissions &&
+    typeof userRole.simplifiedPermissions === 'object' &&
+    Object.keys(userRole.simplifiedPermissions).length > 0;
+  const hasPermsList = Array.isArray(userRole.permissionsList);
 
-  if (userRole.simplifiedPermissions && typeof userRole.simplifiedPermissions === 'object') {
+  if (hasSimplifiedObj) {
     if (userRole.simplifiedPermissions.reassign_leads === true || userRole.simplifiedPermissions.reassignLeads === true) {
       return true;
     }
@@ -1012,13 +1039,23 @@ const hasReassignLeadsPermission = user => {
       return false;
     }
   }
+  if (hasPermsList) {
+    return userRole.permissionsList.includes('reassign_leads') || userRole.permissionsList.includes('reassignLeads');
+  }
 
   const reassignActions = userRole.permissions?.reassign;
   if (Array.isArray(reassignActions)) {
     return reassignActions.includes('edit');
   }
 
-  return false;
+  const roleStr = String(
+    (typeof user.role === 'string' ? user.role : user.role?.name || user.role?.code) ||
+    user.roleName ||
+    user.roleId?.name ||
+    (typeof user.roleId === 'string' ? user.roleId : '') ||
+    ''
+  ).toLowerCase();
+  return roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner');
 };
 
 const isAdminOrManager = user => {
