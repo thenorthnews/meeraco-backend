@@ -2,6 +2,15 @@ import { ok, created, badRequest, notFound, serverError, paginated } from '../..
 import * as branchService from './branch.service.js';
 import { createBranchSchema, updateBranchSchema } from './branch.validation.js';
 
+export const getMyBranches = async (req, res) => {
+  try {
+    const branches = await branchService.fetchMyBranches(req.user);
+    return ok(res, 'Assigned branches fetched successfully', branches);
+  } catch (error) {
+    return serverError(res, 'Failed to fetch assigned branches', error);
+  }
+};
+
 export const getBranches = async (req, res) => {
   try {
     const { search, q, active, state, page = 1, limit = 10 } = req.query;

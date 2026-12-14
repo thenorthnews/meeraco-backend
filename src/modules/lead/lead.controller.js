@@ -13,6 +13,16 @@ const handleLeadError = (res, error, defaultMsg) => {
   return serverError(res, defaultMsg, error);
 };
 
+export const lookupLeadByPhone = async (req, res) => {
+  try {
+    const phone = req.query.phone || req.query.mobile || '';
+    const record = await leadService.lookupContactByPhone(phone, req.user);
+    return ok(res, record ? 'Existing contact found' : 'No existing contact found', record);
+  } catch (error) {
+    return serverError(res, 'Failed to lookup contact by phone', error);
+  }
+};
+
 export const getLeads = async (req, res) => {
   try {
     const { stage, status, source, priority, branchId, customerId, date, search, scope, page = 1, limit = 10 } = req.query;

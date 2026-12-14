@@ -6,7 +6,7 @@ import { notifyEvent, NOTIFICATION_TYPE } from '../notification/notification.ser
 import { sendQuotationEmail } from '../../helpers/email.helper.js';
 import { calculateQuotationPricing, normalizeQuotationRecord } from './quotationPricing.helper.js';
 
-const isDraftStatus = (status) => /^draft$/i.test(String(status || '').trim());
+const isDraftStatus = (status) => /^\s*draft\s*$/i.test(String(status || '').trim());
 
 const resolveUserObjId = (user) => {
   const raw = user?._id || user?.id || user?.userId || (typeof user === 'string' ? user : null);
@@ -14,9 +14,16 @@ const resolveUserObjId = (user) => {
   return mongoose.Types.ObjectId.isValid(raw) ? new mongoose.Types.ObjectId(raw) : raw;
 };
 
+const toCleanObjectId = (val) => {
+  if (!val) return null;
+  const str = String(val?._id || val?.id || val).trim();
+  return /^[0-9a-fA-F]{24}$/.test(str) ? new mongoose.Types.ObjectId(str) : null;
+};
+
 const isQuoteCreator = (quote, user) => {
   const uidStr = String(user?._id || user?.id || user?.userId || '');
-  const creatorStr = String(quote?.createdById?._id || quote?.createdById?.id || quote?.createdById || '');
+  const rawCreator = quote?.createdById?._id || quote?.createdById?.id || quote?.createdById || quote?.createdBy?._id || quote?.createdBy?.id || (mongoose.Types.ObjectId.isValid(quote?.createdBy) ? quote.createdBy : '');
+  const creatorStr = String(rawCreator || '');
   return Boolean(uidStr && creatorStr && uidStr === creatorStr);
 };
 
@@ -36,24 +43,33 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
   ];
   if (status) {
     if (isDraftStatus(status)) {
-      andClauses.push({ status: /^draft$/i });
+      andClauses.push({ status: /^\s*draft\s*$/i });
     } else {
       andClauses.push({ status });
     }
   }
-  if (branchId) andClauses.push({ branchId });
-  if (leadId) andClauses.push({ leadId });
-  if (customerId) andClauses.push({ customerId });
+  const cleanBranchObjId = toCleanObjectId(branchId);
+  const cleanLeadObjId = toCleanObjectId(leadId);
+  const cleanCustomerObjId = toCleanObjectId(customerId);
+  if (branchId) andClauses.push({ branchId: cleanBranchObjId || branchId });
+  if (leadId) andClauses.push({ leadId: cleanLeadObjId || leadId });
+  if (customerId) andClauses.push({ customerId: cleanCustomerObjId || customerId });
 
-  // Scope filtering (My vs Team) matching Leads permission rules
-  if (user) {
-    const userObjId = resolveUserObjId(user);
-    // Strict Draft isolation: Draft quotations are private and visible ONLY to their creator
-    andClauses.push(
-      userObjId
-        ? { $or: [{ status: { $not: /^draft$/i } }, { createdById: userObjId }] }
-        : { status: { $not: /^draft$/i } }
-    );
+  const userObjId = resolveUserObjId(user);
+  // Strict Draft isolation: Draft quotations are private and visible ONLY to their creator
+  andClauses.push(
+    userObjId
+      ? {
+          $or: [
+            { status: { $not: /^\s*draft\s*$/i } },
+            { status: /^\s*draft\s*$/i, createdById: userObjId }
+          ]
+        }
+      : { status: { $not: /^\s*draft\s*$/i } }
+  );
+
+  // Scope filtering (My vs Team) matching Leads permission rules (skip list-wide scope restriction when querying a specific leadId)
+  if (user && !cleanLeadObjId) {
 
     const roleStr = String(
       (typeof user.role === 'string' ? user.role : user.role?.name || user.role?.code) ||
@@ -134,10 +150,18 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
           { path: 'assignedById', select: 'name email' }
         ]
       })
-      .populate('customerId', 'customerNumber name companyName contacts')
-      .populate('branchId', 'name code')
-      .populate('createdById', 'name email')
-      .populate('approvedById', 'name email')
+      .populate('customerId', 'customerNumber name companyName email phone mobile address city state district gstin contacts')
+      .populate('branchId', 'name code address city state gstin phone email')
+      .populate({
+        path: 'createdById',
+        select: 'name email mobile avatar signature signatureUrl roleId',
+        populate: { path: 'roleId', select: 'name code' }
+      })
+      .populate({
+        path: 'approvedById',
+        select: 'name email mobile avatar signature signatureUrl roleId',
+        populate: { path: 'roleId', select: 'name code' }
+      })
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limitNum)
@@ -192,13 +216,15 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
 
       const resolvedCreator = (q.createdById && typeof q.createdById === 'object' && q.createdById._id)
         ? q.createdById
-        : ((q.leadId?.assignedToId && typeof q.leadId.assignedToId === 'object' && q.leadId.assignedToId._id)
-          ? q.leadId.assignedToId
-          : ((q.leadId?.createdById && typeof q.leadId.createdById === 'object' && q.leadId.createdById._id)
-            ? q.leadId.createdById
-            : ((q.leadId?.assignedById && typeof q.leadId.assignedById === 'object' && q.leadId.assignedById._id)
-              ? q.leadId.assignedById
-              : null)));
+        : (isDraftStatus(q.status)
+          ? null
+          : ((q.leadId?.assignedToId && typeof q.leadId.assignedToId === 'object' && q.leadId.assignedToId._id)
+            ? q.leadId.assignedToId
+            : ((q.leadId?.createdById && typeof q.leadId.createdById === 'object' && q.leadId.createdById._id)
+              ? q.leadId.createdById
+              : ((q.leadId?.assignedById && typeof q.leadId.assignedById === 'object' && q.leadId.assignedById._id)
+                ? q.leadId.assignedById
+                : null))));
 
       return {
         _id: q._id.toString(),
@@ -222,11 +248,25 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
         phone: phoneVal,
         createdBy: resolvedCreator?.name || q.preparedBy || '—',
         createdById: (q.createdById && typeof q.createdById === 'object' && q.createdById._id)
-          ? { _id: q.createdById._id.toString(), name: q.createdById.name || '', email: q.createdById.email || '' }
+          ? {
+              _id: q.createdById._id.toString(),
+              name: q.createdById.name || '',
+              email: q.createdById.email || '',
+              mobile: q.createdById.mobile || '',
+              roleName: q.createdById.roleId?.name || '',
+              signatureUrl: q.createdById.signatureUrl || q.createdById.signature || ''
+            }
           : (q.createdById ? q.createdById.toString() : null),
         approvedBy: q.approvedBy || q.approvedById?.name || (q.status === 'Approved' ? 'Sales Manager' : '—'),
         approvedById: (q.approvedById && typeof q.approvedById === 'object' && q.approvedById._id)
-          ? { _id: q.approvedById._id.toString(), name: q.approvedById.name || '', email: q.approvedById.email || '' }
+          ? {
+              _id: q.approvedById._id.toString(),
+              name: q.approvedById.name || '',
+              email: q.approvedById.email || '',
+              mobile: q.approvedById.mobile || '',
+              roleName: q.approvedById.roleId?.name || '',
+              signatureUrl: q.approvedById.signatureUrl || q.approvedById.signature || ''
+            }
           : q.approvedById,
         approvalStatus: q.approvalStatus || (q.status === 'Approved' ? 'Approved' : (q.status === 'Draft' ? 'Draft' : 'Pending')),
         company: q.leadId?.company || q.customerId?.companyName || q.customerId?.name || '',
@@ -255,13 +295,25 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
 
 export const fetchQuotationById = async (id, user = null) => {
   let quote = null;
+  const quotePopulateSpec = [
+    { path: 'leadId' },
+    { path: 'customerId' },
+    { path: 'branchId' },
+    {
+      path: 'createdById',
+      select: 'name email mobile avatar signature signatureUrl roleId',
+      populate: { path: 'roleId', select: 'name code' }
+    },
+    {
+      path: 'approvedById',
+      select: 'name email mobile avatar signature signatureUrl roleId',
+      populate: { path: 'roleId', select: 'name code' }
+    }
+  ];
+
   if (id && mongoose.Types.ObjectId.isValid(id)) {
     quote = await Quotation.findById(id)
-      .populate('leadId')
-      .populate('customerId')
-      .populate('branchId')
-      .populate('createdById', 'name email mobile')
-      .populate('approvedById', 'name email mobile')
+      .populate(quotePopulateSpec)
       .lean();
   }
 
@@ -272,11 +324,7 @@ export const fetchQuotationById = async (id, user = null) => {
         { quoteNumber: new RegExp(`^${id}$`, 'i') }
       ]
     })
-      .populate('leadId')
-      .populate('customerId')
-      .populate('branchId')
-      .populate('createdById', 'name email mobile')
-      .populate('approvedById', 'name email mobile')
+      .populate(quotePopulateSpec)
       .lean();
   }
 
@@ -286,7 +334,7 @@ export const fetchQuotationById = async (id, user = null) => {
     throw error;
   }
 
-  if (user && isDraftStatus(quote.status) && !isQuoteCreator(quote, user)) {
+  if (isDraftStatus(quote.status) && !isQuoteCreator(quote, user)) {
     const error = new Error('Access denied: Draft quotations can only be viewed by their creator.');
     error.statusCode = 403;
     throw error;
@@ -310,8 +358,16 @@ export const fetchQuotationById = async (id, user = null) => {
     visitedPrevIds.add(currPrevId);
 
     const prevQ = await Quotation.findById(currPrevId)
-      .populate('createdById', 'name email mobile')
-      .populate('approvedById', 'name email mobile')
+      .populate({
+        path: 'createdById',
+        select: 'name email mobile avatar signature signatureUrl roleId',
+        populate: { path: 'roleId', select: 'name code' }
+      })
+      .populate({
+        path: 'approvedById',
+        select: 'name email mobile avatar signature signatureUrl roleId',
+        populate: { path: 'roleId', select: 'name code' }
+      })
       .lean();
     if (!prevQ) break;
 
@@ -377,6 +433,8 @@ export const fetchQuotationById = async (id, user = null) => {
   return normalizeQuotationRecord({
     ...cleanQuote,
     _id: quote._id.toString(),
+    createdBy: quote.createdById?.name || quote.preparedBy || '',
+    approvedBy: quote.approvedBy || quote.approvedById?.name || '',
     regeneratedFromId: quote.regeneratedFromId ? quote.regeneratedFromId.toString() : null,
     regeneratedToId: quote.regeneratedToId ? quote.regeneratedToId.toString() : null,
     previousQuotes,
@@ -403,10 +461,16 @@ export const updateQuotationContent = async (id, data, user = null) => {
     });
   }
 
-  // 3. Try finding by leadId
+  // 3. Try finding by leadId (excluding other users' private drafts)
   const effectiveLeadId = data.leadId || (id && mongoose.Types.ObjectId.isValid(id) ? id : null);
   if (!quote && effectiveLeadId && mongoose.Types.ObjectId.isValid(effectiveLeadId)) {
-    quote = await Quotation.findOne({ leadId: effectiveLeadId });
+    const actorObjId = resolveUserObjId(user);
+    quote = await Quotation.findOne({
+      leadId: effectiveLeadId,
+      ...(actorObjId
+        ? { $or: [{ status: { $not: /^\s*draft\s*$/i } }, { status: /^\s*draft\s*$/i, createdById: actorObjId }] }
+        : { status: { $not: /^\s*draft\s*$/i } })
+    });
   }
 
   // Prevent any modifications if quotation is already WON / Accepted, Rejected, or Superseded
@@ -420,7 +484,7 @@ export const updateQuotationContent = async (id, data, user = null) => {
     err.statusCode = 400;
     throw err;
   }
-  if (quote && user && isDraftStatus(quote.status) && !isQuoteCreator(quote, user)) {
+  if (quote && isDraftStatus(quote.status) && !isQuoteCreator(quote, user)) {
     const err = new Error('Access denied: Only the creator can modify this draft quotation.');
     err.statusCode = 403;
     throw err;
@@ -442,23 +506,25 @@ export const updateQuotationContent = async (id, data, user = null) => {
     quoteNumber = await generateQuoteNumber();
   }
 
-  const rawItems = Array.isArray(data.items) ? data.items : [];
-  if (rawItems.length === 0 || rawItems.some(it => !it?.productId)) {
+  const rawItems = incomingItems;
+  if (rawItems.length === 0 || rawItems.some(it => !it?.productId && !it?.description)) {
     const err = new Error('At least one product is required to create a quotation.');
     err.statusCode = 422;
     throw err;
   }
-    let branchId = data.branchId || null;
-    if (!branchId && effectiveLeadId) {
-      const linkedLead = await Lead.findById(effectiveLeadId).select('branchId');
+    const cleanLeadRef = toCleanObjectId(effectiveLeadId);
+    const cleanCustRef = toCleanObjectId(data.customerId);
+    let branchId = toCleanObjectId(data.branchId);
+    if (!branchId && cleanLeadRef) {
+      const linkedLead = await Lead.findById(cleanLeadRef).select('branchId');
       if (linkedLead?.branchId) branchId = linkedLead.branchId;
     }
     quote = new Quotation({
       quoteNumber,
-      leadId: effectiveLeadId,
-      customerId: data.customerId || null,
+      leadId: cleanLeadRef,
+      customerId: cleanCustRef,
       branchId,
-      createdById: user?._id || user?.id || null,
+      createdById: resolveUserObjId(user),
       revision: 1,
       status: data.status || 'Draft',
       paymentTerms: data.paymentTerms || '',
@@ -527,28 +593,23 @@ export const updateQuotationContent = async (id, data, user = null) => {
 
   await quote.save();
 
-  // Synchronize with linked lead (do not overwrite an existing non-draft quote reference with a private Draft)
-  if (quote.leadId) {
+  // Synchronize with linked lead ONLY when quotation is non-draft (never leak a private Draft onto the shared Lead record)
+  if (quote.leadId && !isDraftStatus(quote.status)) {
     const lead = await Lead.findById(quote.leadId);
     if (lead) {
-      const shouldSyncQuoteRef = !isDraftStatus(quote.status) || !lead.quotationId || isDraftStatus(lead.quotationStatus);
-      if (shouldSyncQuoteRef) {
-        lead.estimatedValue = grandTotal;
-        lead.quotationStatus = quote.status;
-        lead.quotationNumber = quote.quoteNumber;
-        lead.quotationId = quote._id;
-      }
+      lead.estimatedValue = grandTotal;
+      lead.quotationStatus = quote.status;
+      lead.quotationNumber = quote.quoteNumber;
+      lead.quotationId = quote._id;
 
       const userName = user?.name || 'Sales Executive';
-      if (!isDraftStatus(quote.status)) {
-        await recordActivity({
-          leadId: lead._id,
-          type: 'QUOTATION',
-          title: quote.revision > 1 ? `Quotation Revised (Rev ${quote.revision})` : 'Quotation Saved',
-          description: `Quotation ${quote.quoteNumber} (Rev ${quote.revision}) saved by ${userName}. Total: ₹${grandTotal.toLocaleString('en-IN')}`,
-          user
-        });
-      }
+      await recordActivity({
+        leadId: lead._id,
+        type: 'QUOTATION',
+        title: quote.revision > 1 ? `Quotation Revised (Rev ${quote.revision})` : 'Quotation Saved',
+        description: `Quotation ${quote.quoteNumber} (Rev ${quote.revision}) saved by ${userName}. Total: ₹${grandTotal.toLocaleString('en-IN')}`,
+        user
+      });
 
       await lead.save();
 
@@ -595,7 +656,14 @@ export const updateQuotationContent = async (id, data, user = null) => {
 
   const io = getIO();
   if (io) {
-    io.emit('quotation:updated', quote);
+    const creatorRoomId = quote.createdById ? String(quote.createdById._id || quote.createdById) : null;
+    if (isDraftStatus(quote.status)) {
+      if (creatorRoomId) {
+        io.to(`user:${creatorRoomId}`).emit('quotation:updated', quote);
+      }
+    } else {
+      io.emit('quotation:updated', quote);
+    }
   }
 
   return {
@@ -728,7 +796,14 @@ export const reviseQuotation = async (id, data = {}, user = null) => {
   const io = getIO();
   if (io) {
     io.emit('quotation:updated', oldQuote);
-    io.emit('quotation:updated', newQuote);
+    const creatorRoomId = newQuote.createdById ? String(newQuote.createdById._id || newQuote.createdById) : null;
+    if (isDraftStatus(newQuote.status)) {
+      if (creatorRoomId) {
+        io.to(`user:${creatorRoomId}`).emit('quotation:updated', newQuote);
+      }
+    } else {
+      io.emit('quotation:updated', newQuote);
+    }
   }
 
   return {
@@ -804,15 +879,17 @@ export const createNewQuotation = async (data, creator) => {
   }
 
   const rawItems = Array.isArray(data.items) ? data.items : [];
-  if (rawItems.length === 0 || rawItems.some(it => !it?.productId)) {
+  if (rawItems.length === 0 || rawItems.some(it => !it?.productId && !it?.description)) {
     const err = new Error('At least one product is required to create a quotation.');
     err.statusCode = 422;
     throw err;
   }
 
-  let branchId = data.branchId || null;
-  if (!branchId && data.leadId) {
-    const linkedLead = await Lead.findById(data.leadId).select('branchId');
+  const cleanLeadObjId = toCleanObjectId(data.leadId);
+  const cleanCustomerObjId = toCleanObjectId(data.customerId);
+  let branchId = toCleanObjectId(data.branchId);
+  if (!branchId && cleanLeadObjId) {
+    const linkedLead = await Lead.findById(cleanLeadObjId).select('branchId');
     if (linkedLead?.branchId) branchId = linkedLead.branchId;
   }
 
@@ -828,8 +905,8 @@ export const createNewQuotation = async (data, creator) => {
   const quote = await Quotation.create({
     quoteNumber,
     revision: 1,
-    leadId: data.leadId || null,
-    customerId: data.customerId || null,
+    leadId: cleanLeadObjId,
+    customerId: cleanCustomerObjId,
     branchId,
     createdById: creatorId,
     grossSubtotal,
@@ -863,25 +940,24 @@ export const createNewQuotation = async (data, creator) => {
     try {
       const lead = await Lead.findById(quote.leadId);
       if (lead) {
-        const shouldSyncQuoteRef = !isDraftStatus(quote.status) || !lead.quotationId || isDraftStatus(lead.quotationStatus);
-        if (shouldSyncQuoteRef) {
+        if (!isDraftStatus(quote.status)) {
           lead.estimatedValue = grandTotal;
           lead.quotationStatus = quote.status;
           lead.quotationNumber = quote.quoteNumber;
           lead.quotationId = quote._id;
+          if (oldQuote) {
+            lead.quotationRejectionReason = null;
+            await recordActivity({
+              leadId: lead._id,
+              type: 'QUOTATION',
+              title: 'Quotation Regenerated',
+              description: `Quote ${quote.quoteNumber} regenerated from ${oldQuote.quoteNumber} by ${creator?.name || 'User'}`,
+              user: creator
+            });
+          }
+          await lead.save();
+          syncedLead = lead;
         }
-        if (oldQuote) {
-          lead.quotationRejectionReason = null;
-          await recordActivity({
-            leadId: lead._id,
-            type: 'QUOTATION',
-            title: 'Quotation Regenerated',
-            description: `Quote ${quote.quoteNumber} regenerated from ${oldQuote.quoteNumber} by ${creator?.name || 'User'}`,
-            user: creator
-          });
-        }
-        await lead.save();
-        syncedLead = lead;
       }
     } catch (e) {
       console.warn('Lead sync on quote create note:', e.message);
@@ -890,9 +966,16 @@ export const createNewQuotation = async (data, creator) => {
 
   const io = getIO();
   if (io) {
-    io.emit('quotation:updated', quote);
-    if (syncedLead) {
-      io.emit('lead:updated', syncedLead);
+    const creatorRoomId = quote.createdById ? String(quote.createdById._id || quote.createdById) : null;
+    if (isDraftStatus(quote.status)) {
+      if (creatorRoomId) {
+        io.to(`user:${creatorRoomId}`).emit('quotation:updated', quote);
+      }
+    } else {
+      io.emit('quotation:updated', quote);
+      if (syncedLead) {
+        io.emit('lead:updated', syncedLead);
+      }
     }
     if (quote.status === 'Pending Approval' || quote.approvalStatus === 'Pending') {
       io.emit('quotation:status_changed', {
@@ -971,11 +1054,17 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
     });
   }
 
-  // 3. Try finding by leadId if provided
+  // 3. Try finding by leadId if provided (excluding other users' private drafts)
   const rawLeadId = (leadId && typeof leadId === 'object') ? (leadId._id || leadId.id || null) : leadId;
   const effectiveLeadId = rawLeadId || (id && mongoose.Types.ObjectId.isValid(id) ? id : null);
   if (!quote && effectiveLeadId && mongoose.Types.ObjectId.isValid(effectiveLeadId)) {
-    quote = await Quotation.findOne({ leadId: effectiveLeadId });
+    const actorObjId = resolveUserObjId(user);
+    quote = await Quotation.findOne({
+      leadId: effectiveLeadId,
+      ...(actorObjId
+        ? { $or: [{ status: { $not: /^\s*draft\s*$/i } }, { status: /^\s*draft\s*$/i, createdById: actorObjId }] }
+        : { status: { $not: /^\s*draft\s*$/i } })
+    });
   }
 
   // 4. If quotation record does not exist in MongoDB yet, create it for this lead
@@ -1037,6 +1126,12 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
   const isActorManager = !isActorAdmin && actorRoleStr.includes('manager');
   const targetRoles = isActorAdmin ? ['manager'] : (isActorManager ? ['admin'] : ['admin', 'manager']);
   const io = getIO();
+
+  if (isDraftStatus(quote.status) && !isQuoteCreator(quote, user)) {
+    const error = new Error('Access denied: Only the creator can submit or update this draft quotation.');
+    error.statusCode = 403;
+    throw error;
+  }
 
   if (quote.status === 'Accepted' && status !== 'Accepted') {
     const error = new Error('Quotation is already Won / Accepted and its status cannot be changed.');
@@ -1451,19 +1546,21 @@ export const changeQuotationStatus = async (id, status, reason, user = null, lea
   return await updateQuotationStatus(id, { status, reason, leadId }, user);
 };
 
-export const removeQuotation = async (id) => {
-  const quote = await Quotation.findByIdAndDelete(id);
+export const removeQuotation = async (id, user = null) => {
+  const quote = await Quotation.findById(id);
   if (!quote) {
     const error = new Error('Quotation not found');
     error.statusCode = 404;
     throw error;
   }
 
-  if (user && isDraftStatus(quote.status) && !isQuoteCreator(quote, user)) {
-    const error = new Error('Access denied: Draft quotations can only be viewed by their creator.');
+  if (isDraftStatus(quote.status) && !isQuoteCreator(quote, user)) {
+    const error = new Error('Access denied: Draft quotations can only be deleted by their creator.');
     error.statusCode = 403;
     throw error;
   }
+
+  await Quotation.findByIdAndDelete(id);
   return { _id: id, message: 'Quotation deleted successfully' };
 };
 

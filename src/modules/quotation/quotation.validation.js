@@ -1,7 +1,7 @@
 import Joi from 'joi';
 
 const quotationItemSchema = Joi.object({
-  productId: Joi.string().allow('', null),
+  productId: Joi.alternatives().try(Joi.string(), Joi.object()).allow('', null),
   itemType: Joi.string().valid('Genset', 'Accessory', 'Service', 'AMC').default('Genset'),
   description: Joi.string().trim().required().messages({
     'any.required': 'Item description is required'
@@ -22,8 +22,8 @@ const quotationItemSchema = Joi.object({
 
 export const createQuotationSchema = Joi.object({
   leadId: Joi.alternatives().try(Joi.string(), Joi.object()).allow('', null),
-  customerId: Joi.string().allow('', null),
-  branchId: Joi.string().allow('', null),
+  customerId: Joi.alternatives().try(Joi.string(), Joi.object()).allow('', null),
+  branchId: Joi.alternatives().try(Joi.string(), Joi.object()).allow('', null),
   clientState: Joi.string().allow('', null),
   deliveryTimeline: Joi.string().allow('', null),
   paymentTerms: Joi.string().allow('', null),

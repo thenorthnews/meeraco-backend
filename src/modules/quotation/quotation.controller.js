@@ -127,6 +127,7 @@ export const updateQuotationStatus = async (req, res) => {
     const updated = await quotationService.changeQuotationStatus(req.params.id, value.status, value.notes, req.user, value.leadId);
     return ok(res, `Quotation status updated to '${value.status}'`, updated);
   } catch (error) {
+    if (error.statusCode === 403) return res.status(403).json({ success: false, statusCode: 403, message: error.message });
     if (error.statusCode === 404) return notFound(res, error.message);
     return serverError(res, 'Failed to update quotation status', error);
   }
@@ -134,9 +135,10 @@ export const updateQuotationStatus = async (req, res) => {
 
 export const deleteQuotation = async (req, res) => {
   try {
-    const result = await quotationService.removeQuotation(req.params.id);
+    const result = await quotationService.removeQuotation(req.params.id, req.user);
     return ok(res, 'Quotation deleted successfully', result);
   } catch (error) {
+    if (error.statusCode === 403) return res.status(403).json({ success: false, statusCode: 403, message: error.message });
     if (error.statusCode === 404) return notFound(res, error.message);
     return serverError(res, 'Failed to delete quotation', error);
   }

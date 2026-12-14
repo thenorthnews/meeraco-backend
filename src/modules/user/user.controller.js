@@ -3,6 +3,16 @@ import * as userService from './user.service.js';
 import { createUserSchema, updateUserSchema, setUserStatusSchema } from './user.validation.js';
 import { paginationQuerySchema, idParamSchema } from '../../validations/common.validation.js';
 
+export const getAssignees = async (req, res) => {
+  try {
+    const { branchId } = req.query;
+    const assignees = await userService.fetchBranchStateAssignees({ branchId, user: req.user });
+    return ok(res, 'Assignees fetched successfully', assignees);
+  } catch (error) {
+    return serverError(res, 'Failed to fetch assignees', error);
+  }
+};
+
 export const getUsers = async (req, res) => {
   try {
     const { error: queryErr } = paginationQuerySchema.validate(req.query, { abortEarly: false, stripUnknown: false });

@@ -337,3 +337,58 @@ export const removeBranch = async (id) => {
   await Branch.findByIdAndDelete(id);
   return { _id: id, name: branch.name };
 };
+
+export const isAdminUser = (user) => {
+  const roleStr = String(
+    (typeof user?.role === 'string' ? user.role : user?.role?.name || user?.role?.code) ||
+    user?.roleName ||
+    user?.roleId?.name ||
+    ''
+  ).toLowerCase();
+  return roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner') || user?.email === 'owner@meeraco.demo';
+};
+
+export const extractUserAssignedBranchIds = (user) => {
+  if (!user) return [];
+  const rawList = [
+    user.branchId,
+    ...(Array.isArray(user.branchIds) ? user.branchIds : []),
+    ...(Array.isArray(user.branches) ? user.branches : []),
+    ...(Array.isArray(user.branch) ? user.branch : (user.branch ? [user.branch] : []))
+  ];
+  const ids = new Set();
+  rawList.forEach(item => {
+    const val = item?._id || item?.id || item;
+    if (val && mongoose.Types.ObjectId.isValid(String(val))) {
+      ids.add(String(val));
+    }
+  });
+  return Array.from(ids);
+};
+
+export const fetchMyBranches = async (user) => {
+  if (isAdminUser(user)) {
+    const all = await Branch.find({ active: { $ne: false } })
+      .select('_id name state')
+      .sort({ name: 1 })
+      .lean();
+    return all.map(b => ({ _id: b._id.toString(), name: b.name, state: b.state || '' }));
+  }
+
+  const userIdStr = String(user?._id || user?.id || user?.userId || '').trim();
+  const assignedIds = extractUserAssignedBranchIds(user).map(id => new mongoose.Types.ObjectId(id));
+  const orClauses = [];
+  if (assignedIds.length > 0) {
+    orClauses.push({ _id: { $in: assignedIds } });
+  }
+  if (userIdStr) {
+    orClauses.push({ managerId: userIdStr });
+  }
+  if (orClauses.length === 0) return [];
+
+  const assigned = await Branch.find({ active: { $ne: false }, $or: orClauses })
+    .select('_id name state')
+    .sort({ name: 1 })
+    .lean();
+  return assigned.map(b => ({ _id: b._id.toString(), name: b.name, state: b.state || '' }));
+};

@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { User, Role, Lead } from '../../models/index.js';
+import { User, Role, Lead, Branch } from '../../models/index.js';
 
 export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, limit = 50 }) => {
   const pageNum = Math.max(1, Number(page) || 1);
@@ -384,4 +384,54 @@ export const removeUser = async (id, currentUserId) => {
 
   await User.findByIdAndDelete(id);
   return { id, name: existing.name };
+};
+
+export const fetchBranchStateAssignees = async ({ branchId } = {}) => {
+  let selectedBranch = null;
+  if (branchId) {
+    const rawStr = String(branchId).trim();
+    if (mongoose.Types.ObjectId.isValid(rawStr)) {
+      selectedBranch = await Branch.findById(rawStr).select('_id name code state managerId').lean();
+    } else if (rawStr) {
+      const escaped = rawStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      selectedBranch = await Branch.findOne({
+        $or: [
+          { code: new RegExp(`^${escaped}$`, 'i') },
+          { name: new RegExp(`^${escaped}$`, 'i') }
+        ]
+      }).select('_id name code state managerId').lean();
+    }
+  }
+
+  const users = await User.find({ active: { $ne: false } })
+    .select('_id name email roleId branchId branchIds')
+    .populate('roleId', 'name')
+    .sort({ name: 1 })
+    .lean();
+
+  const selectedIdStr = selectedBranch?._id ? selectedBranch._id.toString() : (branchId ? String(branchId) : '');
+  const branchHeadIdStr = selectedBranch?.managerId ? String(selectedBranch.managerId?._id || selectedBranch.managerId) : '';
+
+  return users
+    .filter(u => {
+      const rName = String(u.roleId?.name || '').toLowerCase();
+      const isUserAdmin = rName.includes('admin') || rName.includes('super') || u.email === 'owner@meeraco.demo';
+      // Admin is always included across all branches
+      if (isUserAdmin) return true;
+      if (!selectedIdStr) return true;
+
+      const uIdStr = u._id.toString();
+      if (branchHeadIdStr && uIdStr === branchHeadIdStr) return true;
+      if (u.branchId && u.branchId.toString() === selectedIdStr) return true;
+      if (Array.isArray(u.branchIds) && u.branchIds.some(bid => String(bid) === selectedIdStr)) return true;
+      return false;
+    })
+    .map(u => ({
+      _id: u._id.toString(),
+      name: u.name,
+      email: u.email,
+      roleName: u.roleId?.name || 'Sales Executive',
+      branchId: u.branchId ? u.branchId.toString() : null,
+      branchIds: Array.isArray(u.branchIds) ? u.branchIds.map(id => id.toString()) : []
+    }));
 };

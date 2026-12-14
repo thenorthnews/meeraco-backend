@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  lookupLeadByPhone,
   getLeads,
   getLeadById,
   getLeadActivities,
@@ -17,6 +18,7 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/', getLeads);
+router.get('/lookup', lookupLeadByPhone);
 router.get('/:id',getLeadById);
 router.get('/:id/activities', getLeadActivities);
 router.post('/', createLead);

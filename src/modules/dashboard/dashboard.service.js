@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
 import { Lead, Quotation, Branch, User, LeadActivity, FollowUp } from '../../models/index.js';
-import { buildDraftLeadVisibilityFilter } from '../lead/lead.service.js';
 import {
   getIstDateBoundaries,
   resolveUserScopeAccess,
@@ -73,13 +72,19 @@ export const fetchDashboardData = async ({ period = 'year', branchId, user }) =>
   }
 
   // Fetch leads and supporting records
-  const draftLeadFilter = await buildDraftLeadVisibilityFilter(user);
-  const scopedLeadQuery = Object.keys(leadQuery).length > 0
-    ? { $and: [leadQuery, draftLeadFilter] }
-    : draftLeadFilter;
+  const currentUserRawId = user?._id || user?.id;
+  const currentUserObjId = currentUserRawId && mongoose.Types.ObjectId.isValid(currentUserRawId)
+    ? new mongoose.Types.ObjectId(currentUserRawId)
+    : null;
+  const dashQuoteFilter = {
+    ...(branchObjectId ? { branchId: branchObjectId } : {}),
+    ...(currentUserObjId
+      ? { $or: [{ status: { $not: /^\s*draft\s*$/i } }, { status: /^\s*draft\s*$/i, createdById: currentUserObjId }] }
+      : { status: { $not: /^\s*draft\s*$/i } })
+  };
 
   const [rawLeads, rawBranches, rawUsers, rawQuotes, recentActivities] = await Promise.all([
-    Lead.find(scopedLeadQuery)
+    Lead.find(leadQuery)
       .populate('branchId', 'name code')
       .populate('assignedToId', 'name email mobile')
       .populate('assignedById', 'name email mobile')
@@ -88,7 +93,7 @@ export const fetchDashboardData = async ({ period = 'year', branchId, user }) =>
       .lean(),
     Branch.find({ active: { $ne: false } }).select('name code active').lean(),
     User.find({ active: { $ne: false } }).select('name email mobile branchId roleId').lean(),
-    Quotation.find(branchObjectId ? { branchId: branchObjectId } : {}).sort({ createdAt: -1 }).lean(),
+    Quotation.find(dashQuoteFilter).sort({ createdAt: -1 }).lean(),
     LeadActivity.find().sort({ createdAt: -1 }).limit(20).lean()
   ]);
 
@@ -460,14 +465,9 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
     }
   }
 
-  const draftLeadFilter = await buildDraftLeadVisibilityFilter(user);
-  const effectiveLeadQuery = Object.keys(baseLeadQuery).length > 0
-    ? { $and: [baseLeadQuery, draftLeadFilter] }
-    : draftLeadFilter;
-
   // Fetch all leads for this scope and active branches in parallel with lean projection
   const [allScopedLeads, allBranches] = await Promise.all([
-    Lead.find(effectiveLeadQuery)
+    Lead.find(baseLeadQuery)
       .select('stage estimatedValue value source name branchId assignedToId createdAt')
       .populate('assignedToId', 'name email mobile')
       .populate('branchId', 'name code')
@@ -525,9 +525,15 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
   const scopedLeadObjectIds = Array.from(scopedLeadIdSet)
     .filter(id => mongoose.Types.ObjectId.isValid(id))
     .map(id => new mongoose.Types.ObjectId(id));
+  const currentUserObjId = currentUserId && mongoose.Types.ObjectId.isValid(currentUserId)
+    ? new mongoose.Types.ObjectId(currentUserId)
+    : null;
   const quoteAndClauses = [
     { isSuperseded: { $ne: true } },
-    { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] }
+    { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] },
+    currentUserObjId
+      ? { $or: [{ status: { $not: /^\s*draft\s*$/i } }, { status: /^\s*draft\s*$/i, createdById: currentUserObjId }] }
+      : { status: { $not: /^\s*draft\s*$/i } }
   ];
   if (effectiveScope === 'me' && currentUserId) {
     quoteAndClauses.push({

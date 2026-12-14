@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getUsers, createUser, updateUser, setUserActiveStatus, deleteUser } from './user.controller.js';
+import { getUsers, getAssignees, createUser, updateUser, setUserActiveStatus, deleteUser } from './user.controller.js';
 import { authenticate } from '../../middleware/auth.js';
 import { checkPermission } from '../../middleware/checkPermission.js';
 
@@ -7,6 +7,7 @@ const router = Router();
 
 router.use(authenticate);
 
+router.get('/assignees', getAssignees);
 router.get('/', checkPermission('users', 'view'), getUsers);
 router.post('/', checkPermission('users', 'create'), createUser);
 router.put('/:id', checkPermission('users', 'edit'), updateUser);

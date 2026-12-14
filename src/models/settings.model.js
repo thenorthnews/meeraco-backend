@@ -7,6 +7,8 @@ const generalSettingSchema = new mongoose.Schema({
   logoUrl: { type: String, default: null },
   registeredAddress: { type: String, default: null },
   gstin: { type: String, default: null },
+  authorizedSignatoryName: { type: String, default: '' },
+  signatureUrl: { type: String, default: null },
   defaultGstPct: { type: Number, default: 18 },
   autoCapitalizeNames: { type: Boolean, default: true },
   financialYearStart: { type: String, default: '04-01' }

@@ -23,6 +23,14 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  signature: {
+    type: String,
+    default: ''
+  },
+  signatureUrl: {
+    type: String,
+    default: ''
+  },
   roleId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Role',
@@ -33,6 +41,10 @@ const userSchema = new mongoose.Schema({
     ref: 'Branch',
     default: null
   },
+  branchIds: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Branch'
+  }],
   managerId: {
     type: mongoose.Schema.Types.Mixed,
     default: null 

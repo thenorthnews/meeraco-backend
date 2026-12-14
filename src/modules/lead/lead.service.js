@@ -4,6 +4,7 @@ import logger from '../../helpers/logger.js';
 import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/socket.js';
 import { notifyEvent, NOTIFICATION_TYPE } from '../notification/notification.service.js';
 import { generateCustomerNumber } from '../customer/customer.service.js';
+import { isAdminUser, fetchMyBranches } from '../branch/branch.service.js';
 
 const toValidObjectId = id => {
   if (!id) return null;
@@ -11,7 +12,7 @@ const toValidObjectId = id => {
   return /^[0-9a-fA-F]{24}$/.test(str) ? new mongoose.Types.ObjectId(str) : null;
 };
 
-const isDraftQuoteStatus = status => /^draft$/i.test(String(status || '').trim());
+const isDraftQuoteStatus = status => /^\s*draft\s*$/i.test(String(status || '').trim());
 
 const resolveVisibleQuotationMapForLeads = async (leadIds, user) => {
   const map = new Map();
@@ -25,13 +26,20 @@ const resolveVisibleQuotationMapForLeads = async (leadIds, user) => {
     $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }]
   };
   if (userObjId) {
-    query.$and = [{ $or: [{ status: { $not: /^draft$/i } }, { createdById: userObjId }] }];
+    query.$and = [
+      {
+        $or: [
+          { status: { $not: /^\s*draft\s*$/i } },
+          { status: /^\s*draft\s*$/i, createdById: userObjId }
+        ]
+      }
+    ];
   } else {
-    query.status = { $not: /^draft$/i };
+    query.status = { $not: /^\s*draft\s*$/i };
   }
 
   const docs = await Quotation.find(query)
-    .select('_id leadId quoteNumber status createdById approvedAt approvedBy approvedById rejectedAt rejectedBy rejectionReason updatedAt createdAt')
+    .select('_id leadId quoteNumber status approvalStatus grandTotal subtotal createdById approvedAt approvedBy approvedById rejectedAt rejectedBy rejectionReason updatedAt createdAt')
     .sort({ updatedAt: -1, createdAt: -1 })
     .lean();
 
@@ -48,54 +56,6 @@ const resolveVisibleQuotationMapForLeads = async (leadIds, user) => {
  * Eliminates duplicate keys: no _id vs id, no branch vs branchName, no createdBy vs createdByName,
  * no assignedTo vs assignedToName, no ownerId vs assignedToId, no activity vs activities.
  */
-export const buildDraftLeadVisibilityFilter = async (user) => {
-  const currentUserIdStr = toValidObjectId(user?._id || user?.id || user?.userId)?.toString() || null;
-
-  const activeDrafts = await Quotation.find({
-    leadId: { $ne: null },
-    status: /^\s*draft\s*$/i,
-    isSuperseded: { $ne: true },
-    $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }]
-  }).select('leadId createdById').lean();
-
-  const ownedDraftLeadIds = [];
-  const ownedDraftLeadIdSet = new Set();
-
-  for (const q of activeDrafts) {
-    const lid = q.leadId?.toString();
-    if (!lid) continue;
-    const creatorStr = q.createdById ? q.createdById.toString() : '';
-    if (currentUserIdStr && creatorStr === currentUserIdStr) {
-      if (!ownedDraftLeadIdSet.has(lid)) {
-        ownedDraftLeadIdSet.add(lid);
-        ownedDraftLeadIds.push(new mongoose.Types.ObjectId(lid));
-      }
-    }
-  }
-
-  const otherDraftLeadIds = [];
-  const seenOther = new Set();
-  for (const q of activeDrafts) {
-    const lid = q.leadId?.toString();
-    if (!lid || ownedDraftLeadIdSet.has(lid) || seenOther.has(lid)) continue;
-    seenOther.add(lid);
-    otherDraftLeadIds.push(new mongoose.Types.ObjectId(lid));
-  }
-
-  const clauses = [
-    {
-      $or: [
-        { quotationStatus: { $not: /^\s*draft\s*$/i } },
-        ...(ownedDraftLeadIds.length > 0 ? [{ _id: { $in: ownedDraftLeadIds } }] : [])
-      ]
-    }
-  ];
-  if (otherDraftLeadIds.length > 0) {
-    clauses.push({ _id: { $nin: otherDraftLeadIds } });
-  }
-  return clauses.length === 1 ? clauses[0] : { $and: clauses };
-};
-
 export const formatLeadResponse = (l, extra = {}) => {
   if (!l) return null;
 
@@ -160,6 +120,7 @@ export const formatLeadResponse = (l, extra = {}) => {
   const quotationCreatedById = qObj?.createdById
     ? (qObj.createdById._id || qObj.createdById).toString()
     : null;
+  const quotationGrandTotal = qObj?.grandTotal != null ? Number(qObj.grandTotal) : null;
 
   const quotationApprovedAt = qObj?.approvedAt ? new Date(qObj.approvedAt).toISOString() : (l.quotationApprovedAt ? new Date(l.quotationApprovedAt).toISOString() : null);
   const quotationApprovedBy = qObj?.approvedBy || l.quotationApprovedBy || null;
@@ -168,6 +129,21 @@ export const formatLeadResponse = (l, extra = {}) => {
   const quotationRejectedBy = qObj?.rejectedBy || l.quotationRejectedBy || null;
   const quotationRejectionReason = qObj?.rejectionReason || l.quotationRejectionReason || null;
 
+  const populatedProduct = l.productId && typeof l.productId === 'object' && l.productId._id
+    ? {
+        _id: l.productId._id.toString(),
+        id: l.productId._id.toString(),
+        name: l.productId.name || '',
+        kva: l.productId.kva ?? null,
+        code: l.productId.code || '',
+        price: l.productId.price ?? l.productId.basePrice ?? 0,
+        basePrice: l.productId.basePrice ?? l.productId.price ?? 0
+      }
+    : null;
+  const latestNote = Array.isArray(l.notes) && l.notes.length > 0
+    ? (l.notes[l.notes.length - 1]?.text || '')
+    : (typeof l.notes === 'string' ? l.notes : '');
+
   return {
     _id: id,
     leadNumber: l.leadNumber || '',
@@ -175,11 +151,13 @@ export const formatLeadResponse = (l, extra = {}) => {
     company: l.company || '',
     phone: l.phone || '',
     email: l.email || '',
+    gstin: l.gstin || l.customerId?.gstin || '',
     stage: l.stage || 'New',
     status: l.status || 'Active',
     priority: l.priority || 'Warm',
     source: l.source || 'Direct',
     productId: effectiveProductId,
+    product: populatedProduct,
     kva: l.kva ?? (l.productId?.kva ?? null),
     quantity: l.quantity || 1,
     value: l.estimatedValue || 0,
@@ -190,6 +168,7 @@ export const formatLeadResponse = (l, extra = {}) => {
     city: l.city || '',
     pincode: l.pincode || '',
     siteLocation: l.siteLocation || '',
+    notes: latestNote,
     assignedToId,
     assignedTo,
     assignedById,
@@ -205,6 +184,7 @@ export const formatLeadResponse = (l, extra = {}) => {
     quotationNumber,
     quotationId: qIdStr,
     quotationCreatedById,
+    quotationGrandTotal,
     quotationApprovedAt,
     quotationApprovedBy,
     quotationApprovedById,
@@ -316,7 +296,7 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
   if (existingCount === 0) {
     const [leadDoc, quotes] = await Promise.all([
       Lead.findById(validLeadId).lean(),
-      Quotation.find({ leadId: validLeadId }).lean()
+      Quotation.find({ leadId: validLeadId, status: { $not: /^\s*draft\s*$/i } }).lean()
     ]);
     if (leadDoc) {
       const backfill = [];
@@ -532,6 +512,100 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
   };
 };
 
+export const lookupContactByPhone = async (rawPhone, user = null) => {
+  const digits = String(rawPhone || '').replace(/\D/g, '').slice(-10);
+  if (digits.length !== 10) {
+    return null;
+  }
+  const phoneRegex = new RegExp(`${digits}$`);
+
+  const [matchedLead, matchedCustomer, allBranchesList] = await Promise.all([
+    Lead.findOne({ isDeleted: { $ne: true }, phone: phoneRegex })
+      .populate('productId', 'name kva code price basePrice')
+      .populate('assignedToId', 'name email mobile branchId roleId')
+      .populate('assignedById', 'name email mobile branchId roleId')
+      .populate('createdById', 'name email mobile branchId roleId')
+      .populate('branchId', 'name code address city state districts states')
+      .populate('customerId', 'name companyName customerNumber email phone mobile address billingAddress siteAddresses gstin city state district pincode contacts')
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .lean(),
+    Customer.findOne({
+      $or: [
+        { phone: phoneRegex },
+        { mobile: phoneRegex },
+        { 'contacts.mobile': phoneRegex },
+        { 'contacts.phone': phoneRegex }
+      ]
+    })
+      .populate('branchId', 'name code address city state')
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .lean(),
+    Branch.find().select('name code districts states').lean()
+  ]);
+
+  if (!matchedLead && !matchedCustomer) {
+    return null;
+  }
+
+  let formattedLead = null;
+  if (matchedLead) {
+    const { branchId: resolvedBranchId, branch: resolvedBranchName } = resolveBranchInfo(matchedLead, allBranchesList);
+    formattedLead = formatLeadResponse(matchedLead, {
+      branchId: resolvedBranchId,
+      branch: resolvedBranchName,
+      currentUserId: toValidObjectId(user?._id || user?.id || user?.userId)?.toString() || null
+    });
+  }
+
+  const primaryContact =
+    matchedCustomer?.contacts?.find(ct => String(ct?.mobile || ct?.phone || '').replace(/\D/g, '').slice(-10) === digits) ||
+    matchedCustomer?.contacts?.find(ct => ct?.primary) ||
+    matchedCustomer?.contacts?.[0] ||
+    null;
+
+  const custBranchId = matchedCustomer?.branchId?._id
+    ? matchedCustomer.branchId._id.toString()
+    : (matchedCustomer?.branchId ? matchedCustomer.branchId.toString() : null);
+  const custBranchName = matchedCustomer?.branchId?.name || '';
+
+  return {
+    phone: digits,
+    isCustomer: Boolean(matchedCustomer),
+    leadId: formattedLead?._id || null,
+    customerId: matchedCustomer?._id ? matchedCustomer._id.toString() : (formattedLead?.customerId || null),
+    company: matchedCustomer?.companyName || matchedCustomer?.name || formattedLead?.company || '',
+    name: primaryContact?.name || formattedLead?.name || matchedCustomer?.name || '',
+    designation: primaryContact?.designation || primaryContact?.role || '',
+    email: primaryContact?.email || matchedCustomer?.email || formattedLead?.email || '',
+    gstin: matchedCustomer?.gstin || formattedLead?.gstin || '',
+    state: formattedLead?.state || matchedCustomer?.state || '',
+    district: formattedLead?.district || matchedCustomer?.district || '',
+    city: formattedLead?.city || matchedCustomer?.city || '',
+    pincode: formattedLead?.pincode || matchedCustomer?.pincode || '',
+    siteLocation:
+      formattedLead?.siteLocation ||
+      matchedCustomer?.siteAddresses?.[0] ||
+      matchedCustomer?.billingAddress ||
+      matchedCustomer?.address ||
+      '',
+    branchId: formattedLead?.branchId || custBranchId || null,
+    branch: formattedLead?.branch && formattedLead.branch !== '—' ? formattedLead.branch : (custBranchName || ''),
+    productId: formattedLead?.productId || null,
+    product: formattedLead?.product || null,
+    kva: formattedLead?.kva ?? null,
+    quantity: formattedLead?.quantity || 1,
+    estimatedValue: formattedLead?.estimatedValue || 0,
+    value: formattedLead?.value || formattedLead?.estimatedValue || 0,
+    assignedToId: formattedLead?.assignedToId || null,
+    assignedTo: formattedLead?.assignedTo || '',
+    source: formattedLead?.source || '',
+    priority: formattedLead?.priority || '',
+    stage: formattedLead?.stage || '',
+    notes: formattedLead?.notes || '',
+    lead: formattedLead
+  };
+};
+
 export const generateLeadNumber = async () => {
   const count = await Lead.countDocuments();
   return `L-${String(count + 1).padStart(4, '0')}`;
@@ -702,9 +776,6 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
     });
   }
 
-  const draftVisibilityFilter = await buildDraftLeadVisibilityFilter(user);
-  andClauses.push(draftVisibilityFilter);
-
   if (andClauses.length > 0) {
     baseQuery.$and = andClauses;
   }
@@ -800,7 +871,7 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
       .populate('assignedById', 'name email mobile branchId roleId')
       .populate('createdById', 'name email mobile branchId roleId')
       .populate('branchId', 'name code districts states')
-      .populate('customerId', 'name companyName customerNumber')
+      .populate('customerId', 'name companyName customerNumber email phone mobile address billingAddress siteAddresses gstin city state district pincode contacts')
       .populate('quotationId')
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -971,6 +1042,15 @@ export const createNewLead = async (data, user) => {
   }];
 
   let leadBranchId = toValidObjectId(data.branchId);
+  if (leadBranchId && user && !isAdminUser(user)) {
+    const allowedBranches = await fetchMyBranches(user);
+    const allowedBranchIds = allowedBranches.map(b => String(b._id));
+    if (allowedBranchIds.length > 0 && !allowedBranchIds.includes(leadBranchId.toString())) {
+      const err = new Error('You can only create leads under your assigned branch(es).');
+      err.statusCode = 403;
+      throw err;
+    }
+  }
   if (!leadBranchId) {
     if (assignedToId) {
       const aUser = await User.findById(assignedToId).select('branchId').lean();

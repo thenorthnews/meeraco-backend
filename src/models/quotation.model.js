@@ -1,6 +1,10 @@
 import mongoose from 'mongoose';
 
-const sanitizeObjectId = v => (v && /^[0-9a-fA-F]{24}$/.test(String(v?._id || v?.id || v))) ? v : null;
+const sanitizeObjectId = v => {
+  if (!v) return null;
+  const str = String(v?._id || v?.id || v).trim();
+  return /^[0-9a-fA-F]{24}$/.test(str) ? str : null;
+};
 
 const quotationSchema = new mongoose.Schema({
   quoteNumber: { type: String, required: true },
@@ -47,7 +51,7 @@ const quotationSchema = new mongoose.Schema({
     by: { type: String, default: 'Sales Executive' },
     items: [{
       description: String,
-      productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null },
+      productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null, set: sanitizeObjectId },
       quantity: Number,
       mrp: Number,
       unitPrice: Number,
@@ -64,7 +68,7 @@ const quotationSchema = new mongoose.Schema({
   }],
   items: [{
     description: String,
-    productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null },
+    productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null, set: sanitizeObjectId },
     quantity: { type: Number, default: 1 },
     mrp: { type: Number, default: 0 },
     unitPrice: { type: Number, default: 0 },

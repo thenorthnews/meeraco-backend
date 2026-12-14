@@ -25,6 +25,8 @@ export const fetchGeneralSettings = async () => {
     companyEmail: general?.companyEmail || '',
     registeredAddress: general?.registeredAddress || 'Plot 42, Okhla Industrial Area Phase 2',
     gstin: general?.gstin || '',
+    authorizedSignatoryName: general?.authorizedSignatoryName || '',
+    signatureUrl: general?.signatureUrl || general?.signature || '',
     defaultGstPct: typeof general?.defaultGstPct === 'number' ? general.defaultGstPct : 18,
     autoCapitalizeNames: general ? general.autoCapitalizeNames !== false : true,
     logo: general?.logoUrl || general?.logo || '/logo-full.png',
@@ -56,6 +58,8 @@ export const saveGeneralSettings = async (data) => {
     companyEmail: updatedGeneral?.companyEmail ?? data.companyEmail ?? '',
     registeredAddress: updatedGeneral?.registeredAddress || data.registeredAddress || 'Plot 42, Okhla Industrial Area Phase 2',
     gstin: updatedGeneral?.gstin || data.gstin || '',
+    authorizedSignatoryName: updatedGeneral?.authorizedSignatoryName ?? data.authorizedSignatoryName ?? '',
+    signatureUrl: updatedGeneral?.signatureUrl ?? data.signatureUrl ?? '',
     defaultGstPct: typeof updatedGeneral?.defaultGstPct === 'number' ? updatedGeneral.defaultGstPct : 18,
     logo: updatedGeneral?.logoUrl || data.logoUrl || data.logo || '/logo-full.png',
     logoUrl: updatedGeneral?.logoUrl || data.logoUrl || data.logo || '/logo-full.png'
