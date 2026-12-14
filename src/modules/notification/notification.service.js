@@ -645,6 +645,7 @@ export const notifyEvent = async (eventType, data = {}) => {
           roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
           branchId: data.branchId || null,
           excludeUserId: data.excludeUserId || null,
+          excludeUserIds: Array.isArray(data.excludeUserIds) ? data.excludeUserIds : [],
           title: 'Quotation Approved',
           message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" has been APPROVED by ${data.actorName || 'Manager'}! You can now send it to the client.`,
           type,
