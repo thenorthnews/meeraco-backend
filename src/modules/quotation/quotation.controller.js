@@ -40,6 +40,7 @@ export const getQuotationById = async (req, res) => {
     const quote = await quotationService.fetchQuotationById(req.params.id, req.user);
     return ok(res, 'Quotation fetched successfully', quote);
   } catch (error) {
+    if (error.statusCode === 403) return res.status(403).json({ success: false, statusCode: 403, message: error.message });
     if (error.statusCode === 404) return notFound(res, error.message);
     return serverError(res, 'Failed to fetch quotation', error);
   }
@@ -89,6 +90,7 @@ export const updateQuotation = async (req, res) => {
     return ok(res, 'Quotation revised & saved successfully', updated);
   } catch (error) {
     if (error.statusCode === 400) return badRequest(res, error.message);
+    if (error.statusCode === 403) return res.status(403).json({ success: false, statusCode: 403, message: error.message });
     if (error.statusCode === 404) return notFound(res, error.message);
     return serverError(res, 'Failed to update quotation', error);
   }

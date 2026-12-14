@@ -4,6 +4,21 @@ import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/so
 import { recordActivity } from '../lead/lead.service.js';
 import { notifyEvent, NOTIFICATION_TYPE } from '../notification/notification.service.js';
 import { sendQuotationEmail } from '../../helpers/email.helper.js';
+import { calculateQuotationPricing, normalizeQuotationRecord } from './quotationPricing.helper.js';
+
+const isDraftStatus = (status) => /^draft$/i.test(String(status || '').trim());
+
+const resolveUserObjId = (user) => {
+  const raw = user?._id || user?.id || user?.userId || (typeof user === 'string' ? user : null);
+  if (!raw) return null;
+  return mongoose.Types.ObjectId.isValid(raw) ? new mongoose.Types.ObjectId(raw) : raw;
+};
+
+const isQuoteCreator = (quote, user) => {
+  const uidStr = String(user?._id || user?.id || user?.userId || '');
+  const creatorStr = String(quote?.createdById?._id || quote?.createdById?.id || quote?.createdById || '');
+  return Boolean(uidStr && creatorStr && uidStr === creatorStr);
+};
 
 export const generateQuoteNumber = async () => {
   const count = await Quotation.countDocuments();
@@ -19,13 +34,27 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
     { isSuperseded: { $ne: true } },
     { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] }
   ];
-  if (status) andClauses.push({ status });
+  if (status) {
+    if (isDraftStatus(status)) {
+      andClauses.push({ status: /^draft$/i });
+    } else {
+      andClauses.push({ status });
+    }
+  }
   if (branchId) andClauses.push({ branchId });
   if (leadId) andClauses.push({ leadId });
   if (customerId) andClauses.push({ customerId });
 
   // Scope filtering (My vs Team) matching Leads permission rules
   if (user) {
+    const userObjId = resolveUserObjId(user);
+    // Strict Draft isolation: Draft quotations are private and visible ONLY to their creator
+    andClauses.push(
+      userObjId
+        ? { $or: [{ status: { $not: /^draft$/i } }, { createdById: userObjId }] }
+        : { status: { $not: /^draft$/i } }
+    );
+
     const roleStr = String(
       (typeof user.role === 'string' ? user.role : user.role?.name || user.role?.code) ||
       user.roleName ||
@@ -41,10 +70,6 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
     const effectiveScope = canViewOther ? (scope || 'team') : 'my';
 
     if (effectiveScope === 'my') {
-      const currentUserId = user._id || user.id;
-      const userObjId = mongoose.Types.ObjectId.isValid(currentUserId)
-        ? new mongoose.Types.ObjectId(currentUserId)
-        : currentUserId;
       const myLeads = await Lead.find({
         $or: [{ assignedToId: userObjId }, { createdById: userObjId }]
       }).select('_id').lean();
@@ -57,10 +82,6 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
       });
     } else if (!isTopAdmin && user.branchId) {
       // Match Dashboard team scope: non-Admin Managers see their branch's leads/quotations
-      const currentUserId = user._id || user.id;
-      const userObjId = mongoose.Types.ObjectId.isValid(currentUserId)
-        ? new mongoose.Types.ObjectId(currentUserId)
-        : currentUserId;
       const userBranchId = user.branchId?._id || (mongoose.Types.ObjectId.isValid(user.branchId) ? new mongoose.Types.ObjectId(user.branchId) : null);
       if (userBranchId) {
         const branchLeads = await Lead.find({
@@ -143,10 +164,12 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
         if (prevDoc.regeneratedToId && prevDoc.status === 'Rejected') rejCount += 1;
         currPrev = prevDoc.regeneratedFromId ? prevDoc.regeneratedFromId.toString() : null;
       }
-      const items = Array.isArray(q.items) ? q.items : [];
-      const lineDisc = items.find(it => (it.discountPct || 0) > 0)?.discountPct;
-      const calcPct = (q.subtotal > 0 && q.discountTotal > 0) ? Math.round((q.discountTotal / q.subtotal) * 100) : 0;
-      const discountPct = lineDisc != null ? lineDisc : calcPct;
+      const normQ = normalizeQuotationRecord(q);
+      const items = Array.isArray(normQ.items) ? normQ.items : [];
+      const lineDisc = items.find(it => (it.discountPercent ?? it.discountPct ?? 0) > 0);
+      const discountPct = lineDisc
+        ? (lineDisc.discountPercent ?? lineDisc.discountPct ?? 0)
+        : (normQ.discountPercent || 0);
 
       const branchObj = q.branchId || q.leadId?.branchId;
       const branchName = branchObj?.name || branchObj?.code || '—';
@@ -181,12 +204,16 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
         _id: q._id.toString(),
         quoteNumber: q.quoteNumber,
         number: q.quoteNumber,
-        revision: q.revision,
+        revision: Math.max(1, Number(q.revision) || 1),
         status: q.status,
-        grandTotal: q.grandTotal,
-        discountTotal: q.discountTotal || 0,
+        grandTotal: normQ.grandTotal,
+        discountTotal: normQ.discountTotal || 0,
+        discountPercent: normQ.discountPercent || discountPct || 0,
         discountPct: discountPct || 0,
-        subtotal: q.subtotal || 0,
+        grossSubtotal: normQ.grossSubtotal || 0,
+        subtotal: normQ.subtotal || 0,
+        gstPercent: normQ.gstPercent ?? 18,
+        gstAmount: normQ.gstAmount || 0,
         branchId: branchIdStr,
         branchName: branchName,
         branch: branchName,
@@ -194,9 +221,9 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
         leadName: q.leadId?.name || '',
         phone: phoneVal,
         createdBy: resolvedCreator?.name || q.preparedBy || '—',
-        createdById: resolvedCreator?._id
-          ? { _id: resolvedCreator._id.toString(), name: resolvedCreator.name || '', email: resolvedCreator.email || '' }
-          : (q.createdById || null),
+        createdById: (q.createdById && typeof q.createdById === 'object' && q.createdById._id)
+          ? { _id: q.createdById._id.toString(), name: q.createdById.name || '', email: q.createdById.email || '' }
+          : (q.createdById ? q.createdById.toString() : null),
         approvedBy: q.approvedBy || q.approvedById?.name || (q.status === 'Approved' ? 'Sales Manager' : '—'),
         approvedById: (q.approvedById && typeof q.approvedById === 'object' && q.approvedById._id)
           ? { _id: q.approvedById._id.toString(), name: q.approvedById.name || '', email: q.approvedById.email || '' }
@@ -214,10 +241,10 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
         rejectedCount: rejCount,
         parentQuotationId: q.parentQuotationId ? q.parentQuotationId.toString() : null,
         latestRevisionId: q.latestRevisionId ? q.latestRevisionId.toString() : null,
-        revisionNumber: q.revisionNumber || (q.revision ? q.revision + 1 : 1),
+        revisionNumber: q.revisionNumber || Math.max(1, Number(q.revision) || 1),
         isSuperseded: Boolean(q.isSuperseded),
         createdAt: q.createdAt,
-        revisions: q.revisions || []
+        revisions: normQ.revisions || []
       };
     }),
     total,
@@ -256,6 +283,12 @@ export const fetchQuotationById = async (id, user = null) => {
   if (!quote) {
     const error = new Error('Quotation not found');
     error.statusCode = 404;
+    throw error;
+  }
+
+  if (user && isDraftStatus(quote.status) && !isQuoteCreator(quote, user)) {
+    const error = new Error('Access denied: Draft quotations can only be viewed by their creator.');
+    error.statusCode = 403;
     throw error;
   }
 
@@ -341,14 +374,14 @@ export const fetchQuotationById = async (id, user = null) => {
     ...cleanQuote
   } = quote;
 
-  return {
+  return normalizeQuotationRecord({
     ...cleanQuote,
     _id: quote._id.toString(),
     regeneratedFromId: quote.regeneratedFromId ? quote.regeneratedFromId.toString() : null,
     regeneratedToId: quote.regeneratedToId ? quote.regeneratedToId.toString() : null,
     previousQuotes,
     regeneratedTo
-  };
+  });
 };
 
 export const updateQuotationContent = async (id, data, user = null) => {
@@ -387,42 +420,15 @@ export const updateQuotationContent = async (id, data, user = null) => {
     err.statusCode = 400;
     throw err;
   }
+  if (quote && user && isDraftStatus(quote.status) && !isQuoteCreator(quote, user)) {
+    const err = new Error('Access denied: Only the creator can modify this draft quotation.');
+    err.statusCode = 403;
+    throw err;
+  }
 
-  const rawItems = Array.isArray(data.lines) ? data.lines : (Array.isArray(data.items) ? data.items : []);
-  let subtotal = 0;
-  let discountTotal = 0;
-  let totalTax = 0;
-
-  const items = rawItems.map(item => {
-    const qty = Math.max(1, Number(item.qty ?? item.quantity) || 1);
-    const unitPrice = Math.max(0, Number(item.rate ?? item.unitPrice) || 0);
-    const discountPct = (item.discValue != null || item.discountPct != null)
-      ? Math.max(0, Math.min(100, Number(item.discValue ?? item.discountPct) || 0))
-      : 5;
-    const gstPct = Math.max(0, Math.min(28, Number(item.gstPct) || 18));
-
-    const lineGross = qty * unitPrice;
-    const lineDiscount = lineGross * (discountPct / 100);
-    const lineTaxable = lineGross - lineDiscount;
-    const lineTax = lineTaxable * (gstPct / 100);
-    const lineTotal = lineTaxable + lineTax;
-
-    subtotal += lineGross;
-    discountTotal += lineDiscount;
-    totalTax += lineTax;
-
-    return {
-      description: item.description || 'Genset Equipment',
-      quantity: qty,
-      unitPrice,
-      discountPct,
-      gstPct,
-      productId: item.productId || null,
-      total: Math.round(lineTotal)
-    };
-  });
-
-  const grandTotal = Math.round(subtotal - discountTotal + totalTax);
+  const incomingItems = Array.isArray(data.lines) ? data.lines : (Array.isArray(data.items) ? data.items : []);
+  const pricing = calculateQuotationPricing(incomingItems, data.gstPercent ?? data.gstPct ?? 18);
+  const { items, grossSubtotal, subtotal, discountTotal, discountPercent, gstPercent, gstAmount, grandTotal } = pricing;
 
   // If quote does not exist, create new
   if (!quote) {
@@ -453,7 +459,7 @@ export const updateQuotationContent = async (id, data, user = null) => {
       customerId: data.customerId || null,
       branchId,
       createdById: user?._id || user?.id || null,
-      revision: 0,
+      revision: 1,
       status: data.status || 'Draft',
       paymentTerms: data.paymentTerms || '',
       deliveryTimeline: data.deliveryTimeline || '',
@@ -474,8 +480,9 @@ export const updateQuotationContent = async (id, data, user = null) => {
     }
     // If quote already exists, archive current snapshot in revisions before bumping
     if (!Array.isArray(quote.revisions)) quote.revisions = [];
+    const currentRev = Math.max(1, Number(quote.revision) || 1);
     quote.revisions.unshift({
-      revision: quote.revision || 0,
+      revision: currentRev,
       subtotal: quote.subtotal || 0,
       discountTotal: quote.discountTotal || 0,
       grandTotal: quote.grandTotal || 0,
@@ -488,8 +495,8 @@ export const updateQuotationContent = async (id, data, user = null) => {
       items: quote.items || []
     });
 
-    // Bump revision
-    quote.revision = (quote.revision || 0) + 1;
+    // Bump revision (1-based: 1 -> 2 -> 3 ...)
+    quote.revision = currentRev + 1;
     if (data.status) {
       quote.status = data.status;
     } else if (quote.status === 'Rejected') {
@@ -498,9 +505,13 @@ export const updateQuotationContent = async (id, data, user = null) => {
   }
 
   quote.items = items;
-  quote.subtotal = Math.round(subtotal);
-  quote.discountTotal = Math.round(discountTotal);
-  quote.igst = Math.round(totalTax);
+  quote.grossSubtotal = grossSubtotal;
+  quote.subtotal = subtotal;
+  quote.discountTotal = discountTotal;
+  quote.discountPercent = discountPercent;
+  quote.gstPercent = gstPercent;
+  quote.gstAmount = gstAmount;
+  quote.igst = gstAmount;
   quote.grandTotal = grandTotal;
   if (data.paymentTerms !== undefined) quote.paymentTerms = data.paymentTerms;
   if (data.deliveryTimeline !== undefined) quote.deliveryTimeline = data.deliveryTimeline || '';
@@ -516,23 +527,28 @@ export const updateQuotationContent = async (id, data, user = null) => {
 
   await quote.save();
 
-  // Synchronize with linked lead
+  // Synchronize with linked lead (do not overwrite an existing non-draft quote reference with a private Draft)
   if (quote.leadId) {
     const lead = await Lead.findById(quote.leadId);
     if (lead) {
-      lead.estimatedValue = grandTotal;
-      lead.quotationStatus = quote.status;
-      lead.quotationNumber = quote.quoteNumber;
-      lead.quotationId = quote._id;
+      const shouldSyncQuoteRef = !isDraftStatus(quote.status) || !lead.quotationId || isDraftStatus(lead.quotationStatus);
+      if (shouldSyncQuoteRef) {
+        lead.estimatedValue = grandTotal;
+        lead.quotationStatus = quote.status;
+        lead.quotationNumber = quote.quoteNumber;
+        lead.quotationId = quote._id;
+      }
 
       const userName = user?.name || 'Sales Executive';
-      await recordActivity({
-        leadId: lead._id,
-        type: 'QUOTATION',
-        title: quote.revision > 0 ? `Quotation Revised (Rev ${quote.revision})` : 'Quotation Draft Saved',
-        description: `Quotation ${quote.quoteNumber} (Rev ${quote.revision}) saved by ${userName}. Total: ₹${grandTotal.toLocaleString('en-IN')}`,
-        user
-      });
+      if (!isDraftStatus(quote.status)) {
+        await recordActivity({
+          leadId: lead._id,
+          type: 'QUOTATION',
+          title: quote.revision > 1 ? `Quotation Revised (Rev ${quote.revision})` : 'Quotation Saved',
+          description: `Quotation ${quote.quoteNumber} (Rev ${quote.revision}) saved by ${userName}. Total: ₹${grandTotal.toLocaleString('en-IN')}`,
+          user
+        });
+      }
 
       await lead.save();
 
@@ -624,7 +640,7 @@ export const reviseQuotation = async (id, data = {}, user = null) => {
     throw err;
   }
 
-  const nextRevisionNumber = (oldQuote.revisionNumber || (oldQuote.revision ? oldQuote.revision + 1 : 1)) + 1;
+  const nextRevisionNumber = Math.max(Number(oldQuote.revisionNumber) || 1, Number(oldQuote.revision) || 1) + 1;
   const baseNumber = String(oldQuote.quoteNumber || 'MEE-Q').replace(/-R\d+$/i, '');
   const newQuoteNumber = `${baseNumber}-R${nextRevisionNumber - 1}`;
 
@@ -632,40 +648,8 @@ export const reviseQuotation = async (id, data = {}, user = null) => {
     ? data.lines
     : (Array.isArray(data.items) && data.items.length > 0 ? data.items : (oldQuote.items || []));
 
-  let subtotal = 0;
-  let discountTotal = 0;
-  let totalTax = 0;
-
-  const items = rawItems.map(item => {
-    const qty = Math.max(1, Number(item.qty ?? item.quantity) || 1);
-    const unitPrice = Math.max(0, Number(item.rate ?? item.unitPrice) || 0);
-    const discountPct = (item.discValue != null || item.discountPct != null)
-      ? Math.max(0, Math.min(100, Number(item.discValue ?? item.discountPct) || 0))
-      : 5;
-    const gstPct = Math.max(0, Math.min(28, Number(item.gstPct) || 18));
-
-    const lineGross = qty * unitPrice;
-    const lineDiscount = lineGross * (discountPct / 100);
-    const lineTaxable = lineGross - lineDiscount;
-    const lineTax = lineTaxable * (gstPct / 100);
-    const lineTotal = lineTaxable + lineTax;
-
-    subtotal += lineGross;
-    discountTotal += lineDiscount;
-    totalTax += lineTax;
-
-    return {
-      description: item.description || 'Genset Equipment',
-      productId: item.productId || null,
-      quantity: qty,
-      unitPrice,
-      discountPct,
-      gstPct,
-      total: Math.round(lineTotal)
-    };
-  });
-
-  const grandTotal = Math.round(subtotal - discountTotal + totalTax);
+  const pricing = calculateQuotationPricing(rawItems, data.gstPercent ?? data.gstPct ?? oldQuote.gstPercent ?? 18);
+  const { items, grossSubtotal, subtotal, discountTotal, discountPercent, gstPercent, gstAmount, grandTotal } = pricing;
   const nextStatus = data.status || 'Draft';
   const nextApprovalStatus = nextStatus === 'Pending Approval'
     ? 'Pending'
@@ -679,15 +663,19 @@ export const reviseQuotation = async (id, data = {}, user = null) => {
     createdById: user?._id || user?.id || oldQuote.createdById || null,
     parentQuotationId: oldQuote._id,
     revisionNumber: nextRevisionNumber,
-    revision: nextRevisionNumber - 1,
+    revision: nextRevisionNumber,
     isSuperseded: false,
     status: nextStatus,
     approvalStatus: nextApprovalStatus,
     rejectionReason: null,
     items,
-    subtotal: Math.round(subtotal),
-    discountTotal: Math.round(discountTotal),
-    igst: Math.round(totalTax),
+    grossSubtotal,
+    subtotal,
+    discountTotal,
+    discountPercent,
+    gstPercent,
+    gstAmount,
+    igst: gstAmount,
     grandTotal,
     paymentTerms: data.paymentTerms !== undefined ? data.paymentTerms : (oldQuote.paymentTerms || ''),
     deliveryTimeline: data.deliveryTimeline !== undefined ? data.deliveryTimeline : (oldQuote.deliveryTimeline || ''),
@@ -828,40 +816,10 @@ export const createNewQuotation = async (data, creator) => {
     if (linkedLead?.branchId) branchId = linkedLead.branchId;
   }
 
-  const creatorId = creator?._id || creator?.id || (typeof creator === 'string' ? creator : null);
+  const creatorId = resolveUserObjId(creator);
 
-  let subtotal = 0;
-  let discountTotal = 0;
-  let totalTax = 0;
-
-  const items = (data.items || []).map(item => {
-    const qty = Number(item.quantity) || 1;
-    const unitPrice = Number(item.unitPrice) || 0;
-    const discountPct = item.discountPct != null ? Math.max(0, Math.min(100, Number(item.discountPct) || 0)) : 5;
-    const gstPct = Math.max(0, Math.min(28, Number(item.gstPct) || 18));
-
-    const lineGross = qty * unitPrice;
-    const lineDiscount = lineGross * (discountPct / 100);
-    const lineTaxable = lineGross - lineDiscount;
-    const lineTax = lineTaxable * (gstPct / 100);
-    const lineTotal = lineTaxable + lineTax;
-
-    subtotal += lineGross;
-    discountTotal += lineDiscount;
-    totalTax += lineTax;
-
-    return {
-      description: item.description || 'Genset Equipment',
-      quantity: qty,
-      unitPrice,
-      discountPct,
-      gstPct,
-      productId: item.productId || null,
-      total: Math.round(lineTotal)
-    };
-  });
-
-  const grandTotal = Math.round(subtotal - discountTotal + totalTax);
+  const pricing = calculateQuotationPricing(data.items || [], data.gstPercent ?? data.gstPct ?? 18);
+  const { items, grossSubtotal, subtotal, discountTotal, discountPercent, gstPercent, gstAmount, grandTotal } = pricing;
 
   const paymentTerms = data.paymentTerms || '';
   const deliveryTimeline = data.deliveryTimeline || '';
@@ -869,14 +827,18 @@ export const createNewQuotation = async (data, creator) => {
 
   const quote = await Quotation.create({
     quoteNumber,
-    revision: 0,
+    revision: 1,
     leadId: data.leadId || null,
     customerId: data.customerId || null,
     branchId,
     createdById: creatorId,
-    subtotal: Math.round(subtotal),
-    discountTotal: Math.round(discountTotal),
-    igst: Math.round(totalTax),
+    grossSubtotal,
+    subtotal,
+    discountTotal,
+    discountPercent,
+    gstPercent,
+    gstAmount,
+    igst: gstAmount,
     grandTotal,
     paymentTerms,
     deliveryTimeline,
@@ -901,10 +863,13 @@ export const createNewQuotation = async (data, creator) => {
     try {
       const lead = await Lead.findById(quote.leadId);
       if (lead) {
-        lead.estimatedValue = grandTotal;
-        lead.quotationStatus = quote.status;
-        lead.quotationNumber = quote.quoteNumber;
-        lead.quotationId = quote._id;
+        const shouldSyncQuoteRef = !isDraftStatus(quote.status) || !lead.quotationId || isDraftStatus(lead.quotationStatus);
+        if (shouldSyncQuoteRef) {
+          lead.estimatedValue = grandTotal;
+          lead.quotationStatus = quote.status;
+          lead.quotationNumber = quote.quoteNumber;
+          lead.quotationId = quote._id;
+        }
         if (oldQuote) {
           lead.quotationRejectionReason = null;
           await recordActivity({
@@ -974,6 +939,8 @@ export const createNewQuotation = async (data, creator) => {
   return {
     _id: quote._id.toString(),
     quoteNumber: quote.quoteNumber,
+    revision: quote.revision ?? 1,
+    createdById: quote.createdById ? quote.createdById.toString() : null,
     grandTotal: quote.grandTotal,
     subtotal: quote.subtotal,
     discountTotal: quote.discountTotal,
@@ -1491,6 +1458,12 @@ export const removeQuotation = async (id) => {
     error.statusCode = 404;
     throw error;
   }
+
+  if (user && isDraftStatus(quote.status) && !isQuoteCreator(quote, user)) {
+    const error = new Error('Access denied: Draft quotations can only be viewed by their creator.');
+    error.statusCode = 403;
+    throw error;
+  }
   return { _id: id, message: 'Quotation deleted successfully' };
 };
 
@@ -1510,6 +1483,10 @@ export const emailQuotationToClient = async (id, { to, subject, message } = {}, 
     message,
     quoteNumber: quote.quoteNumber,
     customerName,
+    subtotal: quote.subtotal,
+    discountTotal: quote.discountTotal,
+    gstPercent: quote.gstPercent ?? 18,
+    gstAmount: Number(quote.gstAmount) || ((Number(quote.cgst) || 0) + (Number(quote.sgst) || 0) + (Number(quote.igst) || 0)),
     grandTotal: quote.grandTotal,
     items: quote.items || []
   });

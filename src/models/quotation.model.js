@@ -4,7 +4,7 @@ const sanitizeObjectId = v => (v && /^[0-9a-fA-F]{24}$/.test(String(v?._id || v?
 
 const quotationSchema = new mongoose.Schema({
   quoteNumber: { type: String, required: true },
-  revision: { type: Number, default: 0 },
+  revision: { type: Number, default: 1 },
   leadId: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', default: null, set: sanitizeObjectId },
   customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', default: null, set: sanitizeObjectId },
   branchId: { type: mongoose.Schema.Types.ObjectId, ref: 'Branch', default: null, set: sanitizeObjectId },
@@ -16,8 +16,12 @@ const quotationSchema = new mongoose.Schema({
   rejectedAt: { type: Date, default: null },
   approvalStatus: { type: String, default: 'Pending' },
   rejectionReason: { type: String, default: '' },
+  grossSubtotal: { type: Number, default: 0 },
   subtotal: { type: Number, default: 0 },
   discountTotal: { type: Number, default: 0 },
+  discountPercent: { type: Number, default: 0 },
+  gstPercent: { type: Number, default: 18 },
+  gstAmount: { type: Number, default: 0 },
   cgst: { type: Number, default: 0 },
   sgst: { type: Number, default: 0 },
   igst: { type: Number, default: 0 },
@@ -31,7 +35,7 @@ const quotationSchema = new mongoose.Schema({
   suggestedKva: { type: String, default: '' },
   finalisedKva: { type: String, default: '' },
   revisions: [{
-    revision: { type: Number, default: 0 },
+    revision: { type: Number, default: 1 },
     subtotal: { type: Number, default: 0 },
     discountTotal: { type: Number, default: 0 },
     grandTotal: { type: Number, default: 0 },
@@ -43,10 +47,18 @@ const quotationSchema = new mongoose.Schema({
     by: { type: String, default: 'Sales Executive' },
     items: [{
       description: String,
+      productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null },
       quantity: Number,
+      mrp: Number,
       unitPrice: Number,
+      discountPercent: Number,
       discountPct: Number,
+      discountAmount: Number,
+      gstPercent: Number,
       gstPct: Number,
+      gstAmount: Number,
+      amount: Number,
+      netAmount: Number,
       total: Number
     }]
   }],
@@ -54,9 +66,16 @@ const quotationSchema = new mongoose.Schema({
     description: String,
     productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null },
     quantity: { type: Number, default: 1 },
+    mrp: { type: Number, default: 0 },
     unitPrice: { type: Number, default: 0 },
-    discountPct: { type: Number, default: 5 },
+    discountPercent: { type: Number, default: 0 },
+    discountPct: { type: Number, default: 0 },
+    discountAmount: { type: Number, default: 0 },
+    gstPercent: { type: Number, default: 18 },
     gstPct: { type: Number, default: 18 },
+    gstAmount: { type: Number, default: 0 },
+    amount: { type: Number, default: 0 },
+    netAmount: { type: Number, default: 0 },
     total: { type: Number, default: 0 }
   }],
   regeneratedFromId: {
@@ -86,6 +105,10 @@ const quotationSchema = new mongoose.Schema({
   isSuperseded: {
     type: Boolean,
     default: false
+  },
+  revisionOneBasedMigrated: {
+    type: Boolean,
+    default: true
   }
 }, {
   timestamps: true

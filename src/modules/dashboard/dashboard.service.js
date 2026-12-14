@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { Lead, Quotation, Branch, User, LeadActivity, FollowUp } from '../../models/index.js';
+import { buildDraftLeadVisibilityFilter } from '../lead/lead.service.js';
 import {
   getIstDateBoundaries,
   resolveUserScopeAccess,
@@ -72,8 +73,13 @@ export const fetchDashboardData = async ({ period = 'year', branchId, user }) =>
   }
 
   // Fetch leads and supporting records
+  const draftLeadFilter = await buildDraftLeadVisibilityFilter(user);
+  const scopedLeadQuery = Object.keys(leadQuery).length > 0
+    ? { $and: [leadQuery, draftLeadFilter] }
+    : draftLeadFilter;
+
   const [rawLeads, rawBranches, rawUsers, rawQuotes, recentActivities] = await Promise.all([
-    Lead.find(leadQuery)
+    Lead.find(scopedLeadQuery)
       .populate('branchId', 'name code')
       .populate('assignedToId', 'name email mobile')
       .populate('assignedById', 'name email mobile')
@@ -454,9 +460,14 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
     }
   }
 
+  const draftLeadFilter = await buildDraftLeadVisibilityFilter(user);
+  const effectiveLeadQuery = Object.keys(baseLeadQuery).length > 0
+    ? { $and: [baseLeadQuery, draftLeadFilter] }
+    : draftLeadFilter;
+
   // Fetch all leads for this scope and active branches in parallel with lean projection
   const [allScopedLeads, allBranches] = await Promise.all([
-    Lead.find(baseLeadQuery)
+    Lead.find(effectiveLeadQuery)
       .select('stage estimatedValue value source name branchId assignedToId createdAt')
       .populate('assignedToId', 'name email mobile')
       .populate('branchId', 'name code')

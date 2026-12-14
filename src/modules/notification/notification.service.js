@@ -407,7 +407,6 @@ export const sendNotification = async ({
       const notificationUnreadCount = Math.max(0, unreadCount - followUpUnreadCount);
 
       const NO_PUSH_TYPES = new Set([
-        NOTIFICATION_TYPE.NEW_LEAD_CREATED,
         NOTIFICATION_TYPE.LEAD_ASSIGNED,
         NOTIFICATION_TYPE.LEAD_REASSIGNED_NEW,
         NOTIFICATION_TYPE.LEAD_REASSIGNED_OLD,
@@ -416,7 +415,7 @@ export const sendNotification = async ({
         NOTIFICATION_TYPE.QUOTATION_SENT,
         'note_added'
       ]);
-      const shouldSendPush = sendPush !== false && !NO_PUSH_TYPES.has(String(type || '').toLowerCase());
+      const shouldSendPush = sendPush === true || (sendPush !== false && !NO_PUSH_TYPES.has(String(type || '').toLowerCase()));
       const pushEnabled = shouldSendPush && enabledDevices.length > 0;
       const validFcmTokens = shouldSendPush
         ? [...new Set(userTokens.filter(t => t && !t.startsWith('web_')))]
@@ -777,6 +776,7 @@ export const notifyEvent = async (eventType, data = {}) => {
       number: data.number || data.quoteNumber || data.leadNumber || '',
       actorName: data.actorName || '',
       ...payload,
+      ...(typeof data.sendPush === 'boolean' ? { sendPush: data.sendPush } : {}),
       excludeUserId: payload.excludeUserId || data.excludeUserId || data.actorId || null
     });
   } catch (err) {

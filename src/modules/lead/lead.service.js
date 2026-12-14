@@ -11,11 +11,91 @@ const toValidObjectId = id => {
   return /^[0-9a-fA-F]{24}$/.test(str) ? new mongoose.Types.ObjectId(str) : null;
 };
 
+const isDraftQuoteStatus = status => /^draft$/i.test(String(status || '').trim());
+
+const resolveVisibleQuotationMapForLeads = async (leadIds, user) => {
+  const map = new Map();
+  const validLeadIds = (leadIds || []).map(toValidObjectId).filter(Boolean);
+  if (validLeadIds.length === 0) return map;
+
+  const userObjId = toValidObjectId(user?._id || user?.id || user?.userId);
+  const query = {
+    leadId: { $in: validLeadIds },
+    isSuperseded: { $ne: true },
+    $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }]
+  };
+  if (userObjId) {
+    query.$and = [{ $or: [{ status: { $not: /^draft$/i } }, { createdById: userObjId }] }];
+  } else {
+    query.status = { $not: /^draft$/i };
+  }
+
+  const docs = await Quotation.find(query)
+    .select('_id leadId quoteNumber status createdById approvedAt approvedBy approvedById rejectedAt rejectedBy rejectionReason updatedAt createdAt')
+    .sort({ updatedAt: -1, createdAt: -1 })
+    .lean();
+
+  for (const q of docs) {
+    const lid = q.leadId ? q.leadId.toString() : '';
+    if (!lid || map.has(lid)) continue;
+    map.set(lid, q);
+  }
+  return map;
+};
+
 /**
  * Standard Lead Response Formatter (Single source of truth)
  * Eliminates duplicate keys: no _id vs id, no branch vs branchName, no createdBy vs createdByName,
  * no assignedTo vs assignedToName, no ownerId vs assignedToId, no activity vs activities.
  */
+export const buildDraftLeadVisibilityFilter = async (user) => {
+  const currentUserIdStr = toValidObjectId(user?._id || user?.id || user?.userId)?.toString() || null;
+
+  const activeDrafts = await Quotation.find({
+    leadId: { $ne: null },
+    status: /^\s*draft\s*$/i,
+    isSuperseded: { $ne: true },
+    $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }]
+  }).select('leadId createdById').lean();
+
+  const ownedDraftLeadIds = [];
+  const ownedDraftLeadIdSet = new Set();
+
+  for (const q of activeDrafts) {
+    const lid = q.leadId?.toString();
+    if (!lid) continue;
+    const creatorStr = q.createdById ? q.createdById.toString() : '';
+    if (currentUserIdStr && creatorStr === currentUserIdStr) {
+      if (!ownedDraftLeadIdSet.has(lid)) {
+        ownedDraftLeadIdSet.add(lid);
+        ownedDraftLeadIds.push(new mongoose.Types.ObjectId(lid));
+      }
+    }
+  }
+
+  const otherDraftLeadIds = [];
+  const seenOther = new Set();
+  for (const q of activeDrafts) {
+    const lid = q.leadId?.toString();
+    if (!lid || ownedDraftLeadIdSet.has(lid) || seenOther.has(lid)) continue;
+    seenOther.add(lid);
+    otherDraftLeadIds.push(new mongoose.Types.ObjectId(lid));
+  }
+
+  const clauses = [
+    {
+      $or: [
+        { quotationStatus: { $not: /^\s*draft\s*$/i } },
+        ...(ownedDraftLeadIds.length > 0 ? [{ _id: { $in: ownedDraftLeadIds } }] : [])
+      ]
+    }
+  ];
+  if (otherDraftLeadIds.length > 0) {
+    clauses.push({ _id: { $nin: otherDraftLeadIds } });
+  }
+  return clauses.length === 1 ? clauses[0] : { $and: clauses };
+};
+
 export const formatLeadResponse = (l, extra = {}) => {
   if (!l) return null;
 
@@ -51,16 +131,35 @@ export const formatLeadResponse = (l, extra = {}) => {
     : (l.productId ? l.productId.toString() : null);
   const effectiveProductId = extra.productId !== undefined ? extra.productId : rawProductId;
 
-  const qObj = l.quotationId && typeof l.quotationId === 'object' && l.quotationId._id ? l.quotationId : null;
-  const qIdStr = qObj ? qObj._id.toString() : (l.quotationId ? (l.quotationId._id || l.quotationId).toString() : null);
+  const rawQObj = l.quotationId && typeof l.quotationId === 'object' && l.quotationId._id ? l.quotationId : null;
+  let qObj = extra.hasResolvedQuotationMap ? (extra.visibleQuotation || null) : rawQObj;
+
+  if (!extra.hasResolvedQuotationMap && qObj && isDraftQuoteStatus(qObj.status) && extra.currentUserId) {
+    const qCreator = String(qObj.createdById?._id || qObj.createdById || '');
+    if (!qCreator || qCreator !== String(extra.currentUserId)) {
+      qObj = null;
+    }
+  }
+
+  const qIdStr = extra.hasResolvedQuotationMap
+    ? (qObj?._id ? qObj._id.toString() : null)
+    : (qObj ? qObj._id.toString() : (l.quotationId && !isDraftQuoteStatus(l.quotationStatus) ? (l.quotationId._id || l.quotationId).toString() : null));
 
   const quotationStatus = extra.quotationStatus !== undefined
     ? extra.quotationStatus
-    : (qObj?.status || l.quotationStatus || 'None');
+    : (extra.hasResolvedQuotationMap
+        ? (qObj?.status || 'None')
+        : (qObj?.status || (l.quotationStatus && !isDraftQuoteStatus(l.quotationStatus) ? l.quotationStatus : 'None')));
 
   const quotationNumber = extra.quotationNumber !== undefined
     ? extra.quotationNumber
-    : (qObj?.quoteNumber || l.quotationNumber || null);
+    : (extra.hasResolvedQuotationMap
+        ? (qObj?.quoteNumber || null)
+        : (qObj?.quoteNumber || (l.quotationNumber && !isDraftQuoteStatus(l.quotationStatus) ? l.quotationNumber : null)));
+
+  const quotationCreatedById = qObj?.createdById
+    ? (qObj.createdById._id || qObj.createdById).toString()
+    : null;
 
   const quotationApprovedAt = qObj?.approvedAt ? new Date(qObj.approvedAt).toISOString() : (l.quotationApprovedAt ? new Date(l.quotationApprovedAt).toISOString() : null);
   const quotationApprovedBy = qObj?.approvedBy || l.quotationApprovedBy || null;
@@ -105,6 +204,7 @@ export const formatLeadResponse = (l, extra = {}) => {
     quotationStatus,
     quotationNumber,
     quotationId: qIdStr,
+    quotationCreatedById,
     quotationApprovedAt,
     quotationApprovedBy,
     quotationApprovedById,
@@ -602,6 +702,9 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
     });
   }
 
+  const draftVisibilityFilter = await buildDraftLeadVisibilityFilter(user);
+  andClauses.push(draftVisibilityFilter);
+
   if (andClauses.length > 0) {
     baseQuery.$and = andClauses;
   }
@@ -707,6 +810,9 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
     Product.find().select('_id name kva code price basePrice').lean()
   ]);
 
+  const visibleQuotationMap = await resolveVisibleQuotationMapForLeads(rawLeads.map(l => l._id), user);
+  const currentUserIdStr = toValidObjectId(user?._id || user?.id || user?.userId)?.toString() || null;
+
   const defaultOwnerName = user?.name || 'Unassigned';
 
   const productKvaMap = new Map();
@@ -756,7 +862,10 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
       assignedById: resolvedAssignedById,
       assignedBy: resolvedAssignedBy,
       branchId: resolvedBranchId,
-      branch: resolvedBranchName
+      branch: resolvedBranchName,
+      hasResolvedQuotationMap: true,
+      visibleQuotation: visibleQuotationMap.get(l._id.toString()) || null,
+      currentUserId: currentUserIdStr
     });
   });
 
@@ -799,13 +908,18 @@ export const fetchLeadById = async (id, user) => {
     }
   }
 
+  const visibleQuotationMap = await resolveVisibleQuotationMapForLeads([lead._id], user);
+  const currentUserIdStr = toValidObjectId(user?._id || user?.id || user?.userId)?.toString() || null;
   const defaultOwner = user?.name || 'Unassigned';
 
   return formatLeadResponse(lead, {
     productId: resolvedProductId,
     assignedTo: lead.assignedToId?.name || defaultOwner,
     assignedBy: lead.assignedById?.name || lead.createdById?.name || '—',
-    branch: lead.branchId?.name || '—'
+    branch: lead.branchId?.name || '—',
+    hasResolvedQuotationMap: true,
+    visibleQuotation: visibleQuotationMap.get(lead._id.toString()) || null,
+    currentUserId: currentUserIdStr
   });
 };
 
@@ -946,18 +1060,21 @@ export const createNewLead = async (data, user) => {
       leadLabel: contactName,
       sourceOrCompany: lead.company || lead.source || 'Direct',
       actorId: creatorId,
-      actorName: userName
+      actorName: userName,
+      sendPush: true
     });
   }
   await notifyEvent(NOTIFICATION_TYPE.NEW_LEAD_CREATED, {
     branchId: lead.branchId,
+    excludeUserId: creatorId,
     excludeUserIds: [creatorId, targetAssigneeId].filter(Boolean),
     leadId: lead._id.toString(),
     leadLabel: contactName,
     sourceOrCompany: lead.company || lead.source || 'Direct',
     actorId: creatorId,
     actorName: userName,
-    assignedToName
+    assignedToName,
+    sendPush: true
   });
 
   await lead.populate([

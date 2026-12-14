@@ -8,12 +8,17 @@ const quotationItemSchema = Joi.object({
   }),
   kva: Joi.number().positive().allow(null),
   quantity: Joi.number().integer().positive().default(1),
-  unitPrice: Joi.number().min(0).required().messages({
-    'any.required': 'Unit price is required'
-  }),
-  discountPct: Joi.number().min(0).max(100).default(5),
-  gstPct: Joi.number().min(0).max(28).default(18)
-});
+  mrp: Joi.number().min(0).optional(),
+  unitPrice: Joi.number().min(0).optional(),
+  discountPercent: Joi.number().min(0).max(100).optional(),
+  discountPct: Joi.number().min(0).max(100).default(0),
+  discountAmount: Joi.number().min(0).optional(),
+  gstPercent: Joi.number().min(0).max(28).optional(),
+  gstPct: Joi.number().min(0).max(28).default(18),
+  gstAmount: Joi.number().min(0).optional(),
+  amount: Joi.number().min(0).optional(),
+  netAmount: Joi.number().min(0).optional()
+}).unknown(true);
 
 export const createQuotationSchema = Joi.object({
   leadId: Joi.alternatives().try(Joi.string(), Joi.object()).allow('', null),

@@ -57,6 +57,36 @@ export const connectDB = async () => {
       console.warn('⚠️ Legacy deviceToken cleanup note:', cleanupErr.message);
     }
 
+    // Idempotent 1-based revision migration: shift legacy 0-based revision & revisions[].revision by +1 once
+    try {
+      const quotationsCol = conn.connection.collection('quotations');
+      const legacyRevQuotes = await quotationsCol.find({
+        revisionOneBasedMigrated: { $ne: true }
+      }).project({ _id: 1, revision: 1, revisions: 1 }).toArray();
+
+      for (const q of legacyRevQuotes) {
+        const nextRev = (typeof q.revision === 'number' ? q.revision : 0) + 1;
+        const nextRevs = Array.isArray(q.revisions)
+          ? q.revisions.map((r, idx) => ({
+              ...r,
+              revision: (typeof r?.revision === 'number' ? r.revision : idx) + 1
+            }))
+          : [];
+        await quotationsCol.updateOne(
+          { _id: q._id },
+          {
+            $set: {
+              revision: nextRev,
+              revisions: nextRevs,
+              revisionOneBasedMigrated: true
+            }
+          }
+        );
+      }
+    } catch (revMigErr) {
+      console.warn('⚠️ Quotation revision migration note:', revMigErr.message);
+    }
+
     return conn;
   } catch (error) {
     console.error(`❌ MongoDB connection error: ${error.message}`);
