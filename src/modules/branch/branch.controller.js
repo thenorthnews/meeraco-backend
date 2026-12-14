@@ -19,7 +19,8 @@ export const getBranches = async (req, res) => {
       active,
       state,
       page,
-      limit
+      limit,
+      user: req.user
     });
     return paginated(res, {
       items: result.branches,
