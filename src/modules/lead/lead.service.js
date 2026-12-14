@@ -1665,23 +1665,30 @@ export const reassign = async (id, { assignedToId, assignedTo, reason }, user) =
 
   await lead.save();
 
-  // Notify newly assigned user and previous assignee
-  await notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_NEW, {
-    userId: targetId,
-    leadId: lead._id.toString(),
-    leadLabel: lead.name,
-    company: lead.company || '',
-    actorName: userName,
-    reason
-  });
+  // Notify newly assigned user and previous assignee (never notify the acting user)
+  const actorIdStr = userId ? userId.toString() : null;
+  if (!actorIdStr || String(targetId) !== actorIdStr) {
+    await notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_NEW, {
+      userId: targetId,
+      excludeUserId: actorIdStr,
+      leadId: lead._id.toString(),
+      leadLabel: lead.name,
+      company: lead.company || '',
+      actorId: actorIdStr,
+      actorName: userName,
+      reason
+    });
+  }
 
-  if (oldAssignedToId && oldAssignedToId !== targetId.toString() && oldAssignedToId !== (userId ? userId.toString() : '')) {
+  if (oldAssignedToId && oldAssignedToId !== targetId.toString() && oldAssignedToId !== (actorIdStr || '')) {
     await notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_OLD, {
       userId: oldAssignedToId,
+      excludeUserId: actorIdStr,
       leadId: lead._id.toString(),
       leadLabel: lead.name,
       company: lead.company || '',
       newAssigneeName: targetUser?.name || 'another team member',
+      actorId: actorIdStr,
       actorName: userName
     });
   }
