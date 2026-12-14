@@ -16,6 +16,7 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
   const skip = (pageNum - 1) * limitNum;
 
   const andClauses = [
+    { isSuperseded: { $ne: true } },
     { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] }
   ];
   if (status) andClauses.push({ status });
@@ -54,6 +55,26 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
           ...(myLeadIds.length > 0 ? [{ leadId: { $in: myLeadIds } }] : [])
         ]
       });
+    } else if (!isTopAdmin && user.branchId) {
+      // Match Dashboard team scope: non-Admin Managers see their branch's leads/quotations
+      const currentUserId = user._id || user.id;
+      const userObjId = mongoose.Types.ObjectId.isValid(currentUserId)
+        ? new mongoose.Types.ObjectId(currentUserId)
+        : currentUserId;
+      const userBranchId = user.branchId?._id || (mongoose.Types.ObjectId.isValid(user.branchId) ? new mongoose.Types.ObjectId(user.branchId) : null);
+      if (userBranchId) {
+        const branchLeads = await Lead.find({
+          $or: [{ branchId: userBranchId }, { assignedToId: userObjId }, { createdById: userObjId }]
+        }).select('_id').lean();
+        const branchLeadIds = branchLeads.map(l => l._id);
+        andClauses.push({
+          $or: [
+            { branchId: userBranchId },
+            { createdById: userObjId },
+            ...(branchLeadIds.length > 0 ? [{ leadId: { $in: branchLeadIds } }] : [])
+          ]
+        });
+      }
     }
   }
 

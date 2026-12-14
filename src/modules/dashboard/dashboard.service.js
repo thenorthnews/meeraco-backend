@@ -510,16 +510,32 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
   const uncontactedLeadsList = allScopedLeads.filter(l => (l.stage || 'New').toLowerCase() === 'new');
   const uncontacted = uncontactedLeadsList.length;
 
-  // Quotes queries
-  const quoteQuery = {};
+  // Quotes queries (exclude superseded & regenerated revisions and match team/branch scope)
+  const scopedLeadObjectIds = Array.from(scopedLeadIdSet)
+    .filter(id => mongoose.Types.ObjectId.isValid(id))
+    .map(id => new mongoose.Types.ObjectId(id));
+  const quoteAndClauses = [
+    { isSuperseded: { $ne: true } },
+    { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] }
+  ];
   if (effectiveScope === 'me' && currentUserId) {
-    quoteQuery.$or = [
-      { createdById: currentUserId },
-      { leadId: { $in: Array.from(scopedLeadIdSet).map(id => new mongoose.Types.ObjectId(id)) } }
-    ];
+    quoteAndClauses.push({
+      $or: [
+        { createdById: currentUserId },
+        ...(scopedLeadObjectIds.length > 0 ? [{ leadId: { $in: scopedLeadObjectIds } }] : [])
+      ]
+    });
   } else if (branchObjectId) {
-    quoteQuery.branchId = branchObjectId;
+    quoteAndClauses.push({ branchId: branchObjectId });
+  } else if (!isAdmin && currentUserId) {
+    quoteAndClauses.push({
+      $or: [
+        { createdById: currentUserId },
+        ...(scopedLeadObjectIds.length > 0 ? [{ leadId: { $in: scopedLeadObjectIds } }] : [])
+      ]
+    });
   }
+  const quoteQuery = { $and: quoteAndClauses };
 
   const now = new Date();
   const istRange = getIstDateBoundaries(range, { startDate, endDate });
@@ -549,7 +565,7 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
   const quotesTotal = rawQuotes.length;
   const quotesSent = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'sent').length;
   const quotesAccepted = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'accepted').length;
-  const quotesReadyToSend = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'approved' || (q.approvalStatus || '').toLowerCase() === 'approved').length;
+  const quotesReadyToSend = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'approved').length;
   const quotesPendingApproval = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'pending approval' || (q.approvalStatus || '').toLowerCase() === 'pending').length;
   const quotedValue = rawQuotes
     .filter(q => ['sent', 'accepted', 'approved'].includes((q.status || '').toLowerCase()))
