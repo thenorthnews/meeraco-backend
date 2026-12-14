@@ -524,14 +524,22 @@ export const updateQuotationContent = async (id, data, user = null) => {
 
   // If quotation is awaiting manager approval, notify based on actor role (never acting user)
   if (quote.status === 'Pending Approval' || quote.approvalStatus === 'Pending') {
-    const linkedLead = quote.leadId ? await Lead.findById(quote.leadId).select('name company branchId assignedToId') : null;
+    const linkedLead = quote.leadId ? await Lead.findById(quote.leadId).select('name company branchId assignedToId assignedById createdById') : null;
     const actorId = user?._id || user?.id ? String(user._id || user.id) : null;
     const submitterRole = String(user?.roleId?.name || user?.roleName || user?.role || '').toLowerCase();
     const isAdminActor = submitterRole.includes('admin') || submitterRole.includes('owner');
     const isManagerActor = !isAdminActor && submitterRole.includes('manager');
     const assignedIdStr = linkedLead?.assignedToId ? String(linkedLead.assignedToId?._id || linkedLead.assignedToId) : null;
+    const assignedByIdStr = linkedLead?.assignedById ? String(linkedLead.assignedById?._id || linkedLead.assignedById) : null;
+    const leadCreatedByIdStr = linkedLead?.createdById ? String(linkedLead.createdById?._id || linkedLead.createdById) : null;
+    const actorManagerId = user?.managerId ? String(user.managerId?._id || user.managerId) : null;
     const roles = isAdminActor ? [] : (isManagerActor ? ['admin'] : ['admin', 'manager']);
-    const recipients = (isAdminActor || isManagerActor) && assignedIdStr && assignedIdStr !== actorId ? [assignedIdStr] : [];
+    const recipients = Array.from(new Set(
+      [
+        ...((isAdminActor || isManagerActor) && assignedIdStr ? [assignedIdStr] : []),
+        ...(!isAdminActor && !isManagerActor ? [actorManagerId, assignedByIdStr, leadCreatedByIdStr] : [])
+      ].filter(idStr => idStr && idStr !== actorId)
+    ));
 
     await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
       isManagerSubmitting: isManagerActor,
@@ -672,6 +680,41 @@ export const reviseQuotation = async (id, data = {}, user = null) => {
   oldQuote.isSuperseded = true;
   oldQuote.latestRevisionId = newQuote._id;
   await oldQuote.save();
+
+  if (newQuote.status === 'Pending Approval' || newQuote.approvalStatus === 'Pending') {
+    const linkedLead = newQuote.leadId
+      ? await Lead.findById(newQuote.leadId).select('name company branchId assignedToId assignedById createdById').lean()
+      : null;
+    const actorId = user?._id || user?.id ? String(user._id || user.id) : null;
+    const submitterRole = String(user?.roleId?.name || user?.roleName || user?.role || '').toLowerCase();
+    const isAdminActor = submitterRole.includes('admin') || submitterRole.includes('owner');
+    const isManagerActor = !isAdminActor && submitterRole.includes('manager');
+    const assignedIdStr = linkedLead?.assignedToId ? String(linkedLead.assignedToId?._id || linkedLead.assignedToId) : null;
+    const assignedByIdStr = linkedLead?.assignedById ? String(linkedLead.assignedById?._id || linkedLead.assignedById) : null;
+    const leadCreatedByIdStr = linkedLead?.createdById ? String(linkedLead.createdById?._id || linkedLead.createdById) : null;
+    const actorManagerId = user?.managerId ? String(user.managerId?._id || user.managerId) : null;
+    const roles = isAdminActor ? [] : (isManagerActor ? ['admin'] : ['admin', 'manager']);
+    const recipients = Array.from(new Set(
+      [
+        ...((isAdminActor || isManagerActor) && assignedIdStr ? [assignedIdStr] : []),
+        ...(!isAdminActor && !isManagerActor ? [actorManagerId, assignedByIdStr, leadCreatedByIdStr] : [])
+      ].filter(idStr => idStr && idStr !== actorId)
+    ));
+
+    await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
+      isManagerSubmitting: isManagerActor,
+      roles,
+      recipients,
+      branchId: newQuote.branchId || linkedLead?.branchId,
+      excludeUserId: actorId,
+      excludeUserIds: actorId ? [actorId] : [],
+      quoteId: newQuote._id.toString(),
+      quoteNumber: newQuote.quoteNumber,
+      leadId: linkedLead?._id?.toString() || (newQuote.leadId ? newQuote.leadId.toString() : undefined),
+      leadLabel: linkedLead?.name || linkedLead?.company || 'Client',
+      actorName: user?.name || 'Sales Rep'
+    });
+  }
 
   const io = getIO();
   if (io) {
@@ -881,8 +924,16 @@ export const createNewQuotation = async (data, creator) => {
     const isManagerSubmitting = !isAdminActor && submitterRole.includes('manager');
     const actorId = creator?._id || creator?.id ? String(creator._id || creator.id) : null;
     const assignedIdStr = syncedLead?.assignedToId ? String(syncedLead.assignedToId?._id || syncedLead.assignedToId) : null;
+    const assignedByIdStr = syncedLead?.assignedById ? String(syncedLead.assignedById?._id || syncedLead.assignedById) : null;
+    const leadCreatedByIdStr = syncedLead?.createdById ? String(syncedLead.createdById?._id || syncedLead.createdById) : null;
+    const actorManagerId = creator?.managerId ? String(creator.managerId?._id || creator.managerId) : null;
     const roles = isAdminActor ? [] : (isManagerSubmitting ? ['admin'] : ['admin', 'manager']);
-    const recipients = (isAdminActor || isManagerSubmitting) && assignedIdStr && assignedIdStr !== actorId ? [assignedIdStr] : [];
+    const recipients = Array.from(new Set(
+      [
+        ...((isAdminActor || isManagerSubmitting) && assignedIdStr ? [assignedIdStr] : []),
+        ...(!isAdminActor && !isManagerSubmitting ? [actorManagerId, assignedByIdStr, leadCreatedByIdStr] : [])
+      ].filter(idStr => idStr && idStr !== actorId)
+    ));
 
     await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
       isManagerSubmitting,
@@ -1082,9 +1133,11 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
             sentRoles = ['admin'];
             sentRecipients = [assignedIdStr, creatorIdStr].filter(idStr => idStr && idStr !== actorIdStr);
           } else {
-            // Executive -> notify Manager + Admin
+            // Executive -> notify Manager + Admin + lead creator/assigner
             sentRoles = ['admin', 'manager'];
-            sentRecipients = [];
+            const assignedByIdStr = lead.assignedById ? String(lead.assignedById?._id || lead.assignedById) : null;
+            const leadCreatedByIdStr = lead.createdById ? String(lead.createdById?._id || lead.createdById) : null;
+            sentRecipients = [assignedByIdStr, leadCreatedByIdStr].filter(idStr => idStr && idStr !== actorIdStr);
           }
 
           await notifyEvent(NOTIFICATION_TYPE.QUOTATION_SENT, {
@@ -1117,7 +1170,7 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
         // Notify stakeholders excluding the acting user
         const actorIdStr = userId ? String(userId?._id || userId) : null;
         const recipientIds = Array.from(new Set(
-          [quote.createdById, lead.assignedToId, lead.createdById]
+          [quote.createdById, lead.assignedToId, lead.assignedById, lead.createdById]
             .filter(Boolean)
             .map(idVal => String(idVal?._id || idVal))
             .filter(idStr => !actorIdStr || idStr !== actorIdStr)
@@ -1198,7 +1251,10 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
             approvalRecipients = [assignedIdStr, creatorIdStr].filter(idStr => idStr && idStr !== actorIdStr);
           } else {
             approvalRoles = ['admin', 'manager'];
-            approvalRecipients = [];
+            const actorManagerId = user?.managerId ? String(user.managerId?._id || user.managerId) : null;
+            const assignedByIdStr = lead.assignedById ? String(lead.assignedById?._id || lead.assignedById) : null;
+            const leadCreatedByIdStr = lead.createdById ? String(lead.createdById?._id || lead.createdById) : null;
+            approvalRecipients = [actorManagerId, assignedByIdStr, leadCreatedByIdStr].filter(idStr => idStr && idStr !== actorIdStr);
           }
 
           await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {

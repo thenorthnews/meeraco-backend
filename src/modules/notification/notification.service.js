@@ -225,6 +225,7 @@ export const sendNotification = async ({
       const normalizedRoles = roles.map(r => String(r).toLowerCase());
       const targetBranchId = branchId?._id ? String(branchId._id) : (branchId ? String(branchId) : null);
 
+      let matchedAnyManager = false;
       for (const u of activeUsers) {
         const rName = (u.roleId?.name || '').toLowerCase();
         const userBranchId = u.branchId?._id ? String(u.branchId._id) : (u.branchId ? String(u.branchId) : null);
@@ -241,8 +242,17 @@ export const sendNotification = async ({
           }
           if (normalizedRoles.includes('manager') && (isBranchManager || isOwnerOrAdmin)) {
             targetIds.add(u._id.toString());
+            if (isBranchManager) matchedAnyManager = true;
           }
           if (normalizedRoles.includes('executive') && isSalesExecutive) {
+            targetIds.add(u._id.toString());
+          }
+        }
+      }
+      if (normalizedRoles.includes('manager') && !matchedAnyManager) {
+        for (const u of activeUsers) {
+          const rName = (u.roleId?.name || '').toLowerCase();
+          if (rName.includes('manager')) {
             targetIds.add(u._id.toString());
           }
         }

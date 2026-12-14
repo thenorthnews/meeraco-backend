@@ -1572,9 +1572,10 @@ export const updateStage = async (id, { stage, status, lossReason, reason, notes
   const stageForNotif = targetStage || stage || '';
   if (stageForNotif) {
     const stageRecipients = Array.from(new Set(
-      [lead.assignedToId, lead.createdById]
+      [lead.assignedToId, lead.assignedById, lead.createdById]
         .filter(Boolean)
         .map(idVal => String(idVal?._id || idVal))
+        .filter(idStr => !actorId || idStr !== actorId)
     ));
     if (targetStage !== 'Contacted') {
       await notifyEvent(NOTIFICATION_TYPE.LEAD_STAGE_CHANGED, {
