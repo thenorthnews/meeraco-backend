@@ -10,6 +10,11 @@ const PERMISSION_MAP = {
     create: ['manage_branches', 'add_branches'],
     edit: ['manage_branches', 'edit_branches'],
     delete: ['manage_branches', 'delete_branches']
+  },
+  leads: {
+    create: ['create_edit_leads'],
+    edit: ['create_edit_leads'],
+    delete: ['create_edit_leads']
   }
 };
 

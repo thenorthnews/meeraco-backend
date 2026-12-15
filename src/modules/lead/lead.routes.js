@@ -23,7 +23,7 @@ router.get('/:id',getLeadById);
 router.get('/:id/activities', getLeadActivities);
 router.post('/', createLead);
 router.post('/addLead', createLead);
-router.put('/:id',  updateLead);
+router.put('/:id', checkPermission('leads', 'edit'), updateLead);
 router.patch('/:id/stage', updateLeadStage);
 router.patch('/:id/reassign', reassignLead);
 router.delete('/:id', deleteLead);
