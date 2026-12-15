@@ -430,6 +430,34 @@ export const fetchQuotationById = async (id, user = null) => {
     ...cleanQuote
   } = quote;
 
+  const leadRefId = quote.leadId?._id || quote.leadId || null;
+  let relatedRejectedQuotations = [];
+  if (leadRefId) {
+    const rejDocs = await Quotation.find({
+      leadId: leadRefId,
+      status: 'Rejected'
+    })
+      .select('_id quoteNumber revision status grandTotal subtotal rejectionReason rejectedBy rejectedAt createdAt updatedAt createdById')
+      .populate('createdById', 'name email')
+      .sort({ createdAt: -1 })
+      .lean();
+    relatedRejectedQuotations = rejDocs.map(rq => ({
+      _id: rq._id.toString(),
+      id: rq._id.toString(),
+      quoteNumber: rq.quoteNumber,
+      number: rq.quoteNumber,
+      revision: Math.max(1, Number(rq.revision) || 1),
+      status: rq.status,
+      grandTotal: rq.grandTotal ?? rq.subtotal ?? 0,
+      rejectionReason: rq.rejectionReason || '',
+      rejectedBy: rq.rejectedBy || '',
+      rejectedAt: rq.rejectedAt || null,
+      createdBy: rq.createdById?.name || '',
+      createdAt: rq.createdAt,
+      updatedAt: rq.updatedAt
+    }));
+  }
+
   return normalizeQuotationRecord({
     ...cleanQuote,
     _id: quote._id.toString(),
@@ -438,6 +466,7 @@ export const fetchQuotationById = async (id, user = null) => {
     regeneratedFromId: quote.regeneratedFromId ? quote.regeneratedFromId.toString() : null,
     regeneratedToId: quote.regeneratedToId ? quote.regeneratedToId.toString() : null,
     previousQuotes,
+    relatedRejectedQuotations,
     regeneratedTo
   });
 };
@@ -866,6 +895,16 @@ export const createNewQuotation = async (data, creator) => {
       err.statusCode = 422;
       throw err;
     }
+  } else if (data.leadId && mongoose.Types.ObjectId.isValid(String(data.leadId))) {
+    const latestRejectedForLead = await Quotation.findOne({
+      leadId: new mongoose.Types.ObjectId(String(data.leadId)),
+      status: 'Rejected',
+      isSuperseded: { $ne: true },
+      $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }]
+    }).sort({ createdAt: -1 });
+    if (latestRejectedForLead) {
+      oldQuote = latestRejectedForLead;
+    }
   }
 
   let quoteNumber;
@@ -902,9 +941,15 @@ export const createNewQuotation = async (data, creator) => {
   const deliveryTimeline = data.deliveryTimeline || '';
   const validityDays = data.validityDays != null ? Number(data.validityDays) : 30;
 
+  const nextRevision = oldQuote
+    ? Math.max(1, Number(oldQuote.revisionNumber || oldQuote.revision) || 1) + 1
+    : 1;
+
   const quote = await Quotation.create({
     quoteNumber,
-    revision: 1,
+    revision: nextRevision,
+    revisionNumber: nextRevision,
+    parentQuotationId: oldQuote ? (oldQuote.parentQuotationId || oldQuote._id) : null,
     leadId: cleanLeadObjId,
     customerId: cleanCustomerObjId,
     branchId,
@@ -932,6 +977,8 @@ export const createNewQuotation = async (data, creator) => {
 
   if (oldQuote) {
     oldQuote.regeneratedToId = quote._id;
+    oldQuote.isSuperseded = true;
+    oldQuote.latestRevisionId = quote._id;
     await oldQuote.save();
   }
 
