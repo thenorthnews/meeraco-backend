@@ -46,7 +46,29 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
   const managerNameMap = new Map();
   userManagers.forEach(m => managerNameMap.set(m._id.toString(), m.name));
 
+  const allBranches = await Branch.find({ isDeleted: { $ne: true } }).select('_id name managerId headId managers').lean();
+
   const mappedUsers = users.map(u => {
+    const uidStr = u._id.toString();
+    const userBranchMap = new Map();
+    if (u.branchId?._id) {
+      userBranchMap.set(u.branchId._id.toString(), { _id: u.branchId._id.toString(), name: u.branchId.name });
+    }
+    const extraUserBranchIds = [
+      ...(Array.isArray(u.branchIds) ? u.branchIds : []),
+      ...(Array.isArray(u.branches) ? u.branches : [])
+    ].map(b => String(b?._id || b?.id || b || '')).filter(Boolean);
+    allBranches.forEach(b => {
+      const bid = b._id.toString();
+      const isMgr = String(b.managerId || '') === uidStr ||
+        String(b.headId || '') === uidStr ||
+        (Array.isArray(b.managers) && b.managers.some(m => String(m) === uidStr)) ||
+        extraUserBranchIds.includes(bid);
+      if (isMgr && !userBranchMap.has(bid)) {
+        userBranchMap.set(bid, { _id: bid, name: b.name });
+      }
+    });
+    const userBranches = [...userBranchMap.values()];
     const mgrIdStr = u.managerId?.toString();
     const reportsToName = mgrIdStr ? (managerNameMap.get(mgrIdStr) || (typeof u.managerId === 'object' ? u.managerId.name : null)) : null;
 
@@ -62,6 +84,8 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
       roleName: u.roleId?.name || (finalRoleId === adminRoleId ? 'Admin' : 'User'),
       branchId: u.branchId?._id?.toString() || null,
       branchName: u.branchId?.name || '—',
+      branchIds: userBranches.map(b => b._id),
+      branches: userBranches,
       managerId: mgrIdStr || null,
       reportsTo: reportsToName,
       active: u.active,
@@ -177,7 +201,8 @@ export const createNewUser = async (data) => {
     managerId: resolvedManagerId,
     districts: districts || [],
     active: typeof active === 'boolean' ? active : true,
-    lastLoginAt: new Date()
+    lastLoginAt: null,
+    loginCount: 0
   });
 
   const populated = await User.findById(newUser._id)

@@ -16,11 +16,23 @@ const handleLeadError = (res, error, defaultMsg) => {
 
 export const lookupLeadByPhone = async (req, res) => {
   try {
+    const companySearch = req.query.companySearch;
+    if (companySearch !== undefined) {
+      const suggestions = await leadService.searchCompanySuggestions(companySearch, req.query.limit);
+      return ok(res, 'Company suggestions fetched', suggestions);
+    }
+
+    const company = req.query.company || '';
+    if (company) {
+      const record = await leadService.lookupContactByCompany(company, req.user);
+      return ok(res, record ? 'Existing company found' : 'No existing company found', record);
+    }
+
     const phone = req.query.phone || req.query.mobile || '';
     const record = await leadService.lookupContactByPhone(phone, req.user);
     return ok(res, record ? 'Existing contact found' : 'No existing contact found', record);
   } catch (error) {
-    return serverError(res, 'Failed to lookup contact by phone', error);
+    return serverError(res, 'Failed to lookup existing contact', error);
   }
 };
 

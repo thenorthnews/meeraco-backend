@@ -68,6 +68,10 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  loginCount: {
+    type: Number,
+    default: 0
+  },
   deviceTokens: [{
     deviceId: { type: String, default: null, trim: true },
     token: { type: String, required: true, trim: true },

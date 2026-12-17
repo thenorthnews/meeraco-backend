@@ -640,8 +640,10 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
   // Funnel
   const funnelStages = ['New', 'Contacted', 'Qualified', 'Negotiation', 'Won'];
   const funnel = funnelStages.map(stg => {
-    const count = allScopedLeads.filter(l => (l.stage || '').toLowerCase() === stg.toLowerCase()).length;
-    return { stage: stg, count };
+    const stageLeads = allScopedLeads.filter(l => (l.stage || '').toLowerCase() === stg.toLowerCase());
+    const count = stageLeads.length;
+    const value = stageLeads.reduce((s, l) => s + (Number(l.estimatedValue || l.value) || 0), 0);
+    return { stage: stg, count, value };
   });
 
   // By Source

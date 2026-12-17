@@ -515,37 +515,20 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
   };
 };
 
-export const lookupContactByPhone = async (rawPhone, user = null) => {
-  const digits = String(rawPhone || '').replace(/\D/g, '').slice(-10);
-  if (digits.length !== 10) {
-    return null;
-  }
-  const phoneRegex = new RegExp(`${digits}$`);
+const escapeRegex = str => String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-  const [matchedLead, matchedCustomer, allBranchesList] = await Promise.all([
-    Lead.findOne({ isDeleted: { $ne: true }, phone: phoneRegex })
-      .populate('productId', 'name kva code price basePrice')
-      .populate('assignedToId', 'name email mobile branchId roleId')
-      .populate('assignedById', 'name email mobile branchId roleId')
-      .populate('createdById', 'name email mobile branchId roleId')
-      .populate('branchId', 'name code address city state districts states')
-      .populate('customerId', 'name companyName customerNumber email phone mobile address billingAddress siteAddresses gstin city state district pincode contacts')
-      .sort({ updatedAt: -1, createdAt: -1 })
-      .lean(),
-    Customer.findOne({
-      $or: [
-        { phone: phoneRegex },
-        { mobile: phoneRegex },
-        { 'contacts.mobile': phoneRegex },
-        { 'contacts.phone': phoneRegex }
-      ]
-    })
-      .populate('branchId', 'name code address city state')
-      .sort({ updatedAt: -1, createdAt: -1 })
-      .lean(),
-    Branch.find().select('name code districts states').lean()
-  ]);
+const populateLookupLead = query =>
+  query
+    .populate('productId', 'name kva code price basePrice')
+    .populate('assignedToId', 'name email mobile branchId roleId')
+    .populate('assignedById', 'name email mobile branchId roleId')
+    .populate('createdById', 'name email mobile branchId roleId')
+    .populate('branchId', 'name code address city state districts states')
+    .populate('customerId', 'name companyName customerNumber email phone mobile address billingAddress siteAddresses gstin city state district pincode contacts')
+    .sort({ updatedAt: -1, createdAt: -1 })
+    .lean();
 
+const buildContactLookupRecord = ({ matchedLead, matchedCustomer, allBranchesList, user, digits = '' }) => {
   if (!matchedLead && !matchedCustomer) {
     return null;
   }
@@ -561,7 +544,7 @@ export const lookupContactByPhone = async (rawPhone, user = null) => {
   }
 
   const primaryContact =
-    matchedCustomer?.contacts?.find(ct => String(ct?.mobile || ct?.phone || '').replace(/\D/g, '').slice(-10) === digits) ||
+    (digits && matchedCustomer?.contacts?.find(ct => String(ct?.mobile || ct?.phone || '').replace(/\D/g, '').slice(-10) === digits)) ||
     matchedCustomer?.contacts?.find(ct => ct?.primary) ||
     matchedCustomer?.contacts?.[0] ||
     null;
@@ -571,8 +554,21 @@ export const lookupContactByPhone = async (rawPhone, user = null) => {
     : (matchedCustomer?.branchId ? matchedCustomer.branchId.toString() : null);
   const custBranchName = matchedCustomer?.branchId?.name || '';
 
+  const resolvedPhone =
+    digits ||
+    String(
+      primaryContact?.mobile ||
+      primaryContact?.phone ||
+      matchedCustomer?.mobile ||
+      matchedCustomer?.phone ||
+      formattedLead?.phone ||
+      ''
+    )
+      .replace(/\D/g, '')
+      .slice(-10);
+
   return {
-    phone: digits,
+    phone: resolvedPhone,
     isCustomer: Boolean(matchedCustomer),
     leadId: formattedLead?._id || null,
     customerId: matchedCustomer?._id ? matchedCustomer._id.toString() : (formattedLead?.customerId || null),
@@ -607,6 +603,129 @@ export const lookupContactByPhone = async (rawPhone, user = null) => {
     notes: formattedLead?.notes || '',
     lead: formattedLead
   };
+};
+
+export const lookupContactByPhone = async (rawPhone, user = null) => {
+  const digits = String(rawPhone || '').replace(/\D/g, '').slice(-10);
+  if (digits.length !== 10) {
+    return null;
+  }
+  const phoneRegex = new RegExp(`${digits}$`);
+
+  const [matchedLead, matchedCustomer, allBranchesList] = await Promise.all([
+    populateLookupLead(Lead.findOne({ isDeleted: { $ne: true }, phone: phoneRegex })),
+    Customer.findOne({
+      $or: [
+        { phone: phoneRegex },
+        { mobile: phoneRegex },
+        { 'contacts.mobile': phoneRegex },
+        { 'contacts.phone': phoneRegex }
+      ]
+    })
+      .populate('branchId', 'name code address city state')
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .lean(),
+    Branch.find().select('name code districts states').lean()
+  ]);
+
+  return buildContactLookupRecord({ matchedLead, matchedCustomer, allBranchesList, user, digits });
+};
+
+/**
+ * Look up the latest Lead or Customer matching an exact company name (case-insensitive).
+ */
+export const lookupContactByCompany = async (rawCompany, user = null) => {
+  const trimmed = String(rawCompany || '').trim();
+  if (trimmed.length < 2) {
+    return null;
+  }
+  const exactRegex = new RegExp(`^\\s*${escapeRegex(trimmed)}\\s*$`, 'i');
+
+  const [matchedLead, matchedCustomer, allBranchesList] = await Promise.all([
+    populateLookupLead(Lead.findOne({ isDeleted: { $ne: true }, company: exactRegex })),
+    Customer.findOne({
+      $or: [
+        { companyName: exactRegex },
+        { name: exactRegex }
+      ]
+    })
+      .populate('branchId', 'name code address city state')
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .lean(),
+    Branch.find().select('name code districts states').lean()
+  ]);
+
+  return buildContactLookupRecord({ matchedLead, matchedCustomer, allBranchesList, user });
+};
+
+/**
+ * Search distinct company names across all non-deleted Leads (any stage) and Customers.
+ */
+export const searchCompanySuggestions = async (rawQuery = '', limit = 15) => {
+  const trimmed = String(rawQuery || '').trim();
+  const maxItems = Math.max(1, Math.min(30, Number(limit) || 15));
+  const searchRegex = trimmed ? new RegExp(escapeRegex(trimmed), 'i') : null;
+
+  const leadFilter = {
+    isDeleted: { $ne: true },
+    company: searchRegex ? searchRegex : { $exists: true, $nin: ['', null] }
+  };
+  const customerFilter = searchRegex
+    ? { $or: [{ companyName: searchRegex }, { name: searchRegex }] }
+    : {};
+
+  const [leads, customers] = await Promise.all([
+    Lead.find(leadFilter)
+      .select('company customerId stage updatedAt createdAt')
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .limit(50)
+      .lean(),
+    Customer.find(customerFilter)
+      .select('_id name companyName updatedAt createdAt')
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .limit(50)
+      .lean()
+  ]);
+
+  const seen = new Map();
+  const upsert = (rawName, { customerId = null, stage = '', isCustomer = false, ts = 0 }) => {
+    const name = String(rawName || '').trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    const prev = seen.get(key);
+    if (!prev) {
+      seen.set(key, { name, customerId: customerId ? String(customerId) : null, stage, isCustomer, ts });
+      return;
+    }
+    seen.set(key, {
+      name: prev.name,
+      customerId: prev.customerId || (customerId ? String(customerId) : null),
+      stage: prev.stage || stage,
+      isCustomer: prev.isCustomer || isCustomer,
+      ts: Math.max(prev.ts, ts)
+    });
+  };
+
+  customers.forEach(c => {
+    upsert(c.companyName || c.name, {
+      customerId: c._id,
+      isCustomer: true,
+      ts: new Date(c.updatedAt || c.createdAt || 0).getTime() || 0
+    });
+  });
+
+  leads.forEach(l => {
+    upsert(l.company, {
+      customerId: l.customerId || null,
+      stage: l.stage || '',
+      isCustomer: Boolean(l.customerId),
+      ts: new Date(l.updatedAt || l.createdAt || 0).getTime() || 0
+    });
+  });
+
+  return Array.from(seen.values())
+    .sort((a, b) => b.ts - a.ts || a.name.localeCompare(b.name))
+    .slice(0, maxItems);
 };
 
 export const generateLeadNumber = async () => {

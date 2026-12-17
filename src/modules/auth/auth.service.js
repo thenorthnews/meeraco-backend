@@ -149,6 +149,10 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [])
 
   const userId = (user._id || user.id).toString();
   const perms = Array.isArray(permissionsList) ? permissionsList : [];
+  const loginCount = Number(user.loginCount || 0);
+  const isFirstLogin = typeof user.isFirstLogin === 'boolean'
+    ? user.isFirstLogin
+    : (loginCount > 0 ? loginCount <= 1 : !user.lastLoginAt);
 
   return {
     _id: userId,
@@ -161,7 +165,9 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [])
     branch: branchData,
     permissions: perms,
     deviceTokens: Array.isArray(user.deviceTokens) ? user.deviceTokens : [],
-    lastLoginAt: user.lastLoginAt || null
+    lastLoginAt: user.lastLoginAt || null,
+    loginCount,
+    isFirstLogin
   };
 };
 
@@ -287,10 +293,12 @@ export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, pla
     throw error;
   }
 
-  // Clear OTP from MongoDB upon successful verification & record lastLoginAt and deviceTokens
+  // Clear OTP from MongoDB upon successful verification & record lastLoginAt, loginCount, and deviceTokens
   const loginDate = new Date();
   const resolvedPlatform = normalizePlatform(platform);
-  const updateFields = { otp: null, otpExpiresAt: null, lastLoginAt: loginDate };
+  const isFirstLogin = !user.lastLoginAt;
+  const nextLoginCount = isFirstLogin ? 1 : Math.max(2, Number(user.loginCount || 0) + 1);
+  const updateFields = { otp: null, otpExpiresAt: null, lastLoginAt: loginDate, loginCount: nextLoginCount };
   await User.findByIdAndUpdate(user._id, {
     $set: updateFields
   });
@@ -306,6 +314,8 @@ export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, pla
   const permissionsList = await getUserPermissionsList(user, isSuperAdmin);
 
   user.lastLoginAt = loginDate;
+  user.loginCount = nextLoginCount;
+  user.isFirstLogin = isFirstLogin;
 
   let settings = null;
   try {
@@ -349,7 +359,9 @@ export const loginUser = async ({ email, password, deviceToken, deviceId, platfo
 
   const now = new Date();
   const resolvedPlatform = normalizePlatform(platform);
-  await User.findByIdAndUpdate(user._id, { $set: { lastLoginAt: now } });
+  const isFirstLogin = !user.lastLoginAt;
+  const nextLoginCount = isFirstLogin ? 1 : Math.max(2, Number(user.loginCount || 0) + 1);
+  await User.findByIdAndUpdate(user._id, { $set: { lastLoginAt: now, loginCount: nextLoginCount } });
   if (typeof deviceToken === 'string' && deviceToken.trim()) {
     const updatedTokens = await upsertUserDeviceToken(user._id, deviceToken, resolvedPlatform, undefined, deviceId, browserName);
     if (updatedTokens) user.deviceTokens = updatedTokens;
@@ -360,6 +372,8 @@ export const loginUser = async ({ email, password, deviceToken, deviceId, platfo
   const permissionsList = await getUserPermissionsList(user, isSuperAdmin);
 
   user.lastLoginAt = now;
+  user.loginCount = nextLoginCount;
+  user.isFirstLogin = isFirstLogin;
   logger.info(`User logged in: ${user.email} (${roleName})`);
 
   return {
