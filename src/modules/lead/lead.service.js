@@ -831,6 +831,14 @@ export const fetchLeads = async ({ stage, status, quotationStatus, source, prior
     baseQuery.$and = andClauses;
   }
 
+  // Strict "My" scope: only leads directly assigned to current user
+  if (String(scope || '').toLowerCase() === 'my' && user?._id) {
+    const myUserObjId = mongoose.Types.ObjectId.isValid(user._id)
+      ? new mongoose.Types.ObjectId(user._id)
+      : user._id;
+    andClauses.push({ assignedToId: myUserObjId });
+  }
+
   // Calculate counts across all stages based on baseQuery (scoped to user permissions and active common filters)
   const scopedLeadsForCounts = await Lead.find(baseQuery).select('stage status lossReason').lean();
   let newCount = 0;
@@ -928,14 +936,6 @@ export const fetchLeads = async ({ stage, status, quotationStatus, source, prior
   }
 
 
-
-  // Strict "My" scope: only leads directly assigned to current user
-  if (String(scope || '').toLowerCase() === 'my' && user?._id) {
-    const myUserObjId = mongoose.Types.ObjectId.isValid(user._id)
-      ? new mongoose.Types.ObjectId(user._id)
-      : user._id;
-    andClauses.push({ assignedToId: myUserObjId });
-  }
 
   const [total, rawLeads, allBranchesList, allProductsList] = await Promise.all([
     Lead.countDocuments(query),

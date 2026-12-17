@@ -479,10 +479,7 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
       baseLeadQuery.branchId = { $in: [...allowedBranchIdSet].map(id => new mongoose.Types.ObjectId(id)) };
     }
   } else if (effectiveScope === 'me' && currentUserId) {
-    baseLeadQuery.$or = [
-      { assignedToId: currentUserId },
-      { createdById: currentUserId }
-    ];
+    baseLeadQuery.assignedToId = currentUserId;
     if (branchObjectId) {
       baseLeadQuery.branchId = branchObjectId;
     } else if (!isAdmin && allowedBranchIdSet && allowedBranchIdSet.size > 0) {
