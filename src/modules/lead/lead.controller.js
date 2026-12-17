@@ -1,4 +1,5 @@
 import { ok, created, badRequest, notFound, forbidden, serverError, paginated } from '../../helpers/response.helper.js';
+import { enqueueLeadEmail } from '../../queues/email.queue.js';
 import * as leadService from './lead.service.js';
 import { createLeadSchema, updateLeadSchema, updateLeadStageSchema, reassignLeadSchema, publicEnquirySchema } from './lead.validation.js';
 import { idParamSchema } from '../../validations/common.validation.js';
@@ -25,16 +26,20 @@ export const lookupLeadByPhone = async (req, res) => {
 
 export const getLeads = async (req, res) => {
   try {
-    const { stage, status, source, priority, branchId, customerId, date, search, scope, page = 1, limit = 10 } = req.query;
+    const { stage, status, quotationStatus, source, priority, branchId, customerId, date, range, startDate, endDate, search, scope, page = 1, limit = 10 } = req.query;
     const targetStatus = status || stage;
     const result = await leadService.fetchLeads({
       stage: targetStatus,
       status: targetStatus,
+      quotationStatus,
       source,
       priority,
       branchId,
       customerId,
       date,
+      range,
+      startDate,
+      endDate,
       search,
       scope,
       page,
@@ -42,8 +47,6 @@ export const getLeads = async (req, res) => {
       user: req.user
     });
     console.log("🚀 getLeads:", result)
-        console.log("🚀 getLeadssssssssssssssssssss:", result.length)
-
 
     return paginated(res, {
       items: result.leads,
@@ -201,5 +204,23 @@ export const submitEnquiry = async (req, res) => {
     return created(res, 'Thank you! Your enquiry has been submitted successfully.', result);
   } catch (error) {
     return handleLeadError(res, error, 'Failed to submit enquiry');
+  }
+};
+
+export const sendLeadEmailController = async (req, res) => {
+  try {
+    const toEmail = String(req.body?.to || '').trim();
+    if (!toEmail) {
+      return badRequest(res, 'Recipient email address is required');
+    }
+    const result = await enqueueLeadEmail({
+      toEmail,
+      cc: req.body?.cc,
+      subject: req.body?.subject,
+      message: req.body?.message,
+    });
+    return ok(res, `Email queued for ${toEmail}`, result);
+  } catch (error) {
+    return serverError(res, 'Failed to queue lead email', error);
   }
 };

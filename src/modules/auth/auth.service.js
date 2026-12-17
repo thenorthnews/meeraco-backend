@@ -223,12 +223,6 @@ export const sendPhoneOtp = async (rawPhone) => {
   // 2Factor SMS OTP (uncomment when DLT template is approved)
   // await sendPhoneOTPSMS(cleanPhone, code);
 
-  if (user.email) {
-    try {
-      await sendOTPEmail(user.email, user.name, code);
-    } catch (_) {}
-  }
-
   return {
     mobile: cleanPhone,
     name: user.name,

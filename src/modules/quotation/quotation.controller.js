@@ -2,6 +2,7 @@ import { ok, created, badRequest, notFound, serverError, paginated } from '../..
 import * as quotationService from './quotation.service.js';
 import { createQuotationSchema, updateQuotationStatusSchema } from './quotation.validation.js';
 import { paginationQuerySchema, idParamSchema } from '../../validations/common.validation.js';
+import { enqueueQuotationEmail } from '../../queues/email.queue.js';
 
 export const getQuotations = async (req, res) => {
   try {
@@ -10,7 +11,7 @@ export const getQuotations = async (req, res) => {
       return badRequest(res, queryErr.details.map(d => d.message).join(', '));
     }
 
-    const { status, customerId, leadId, branchId, scope, search, page = 1, limit = 50 } = req.query;
+    const { status, customerId, leadId, branchId, scope, search, range, startDate, endDate, page = 1, limit = 50 } = req.query;
     const result = await quotationService.fetchQuotations({
       status,
       customerId,
@@ -18,6 +19,9 @@ export const getQuotations = async (req, res) => {
       branchId,
       scope,
       search,
+      range,
+      startDate,
+      endDate,
       page,
       limit,
       user: req.user
@@ -28,6 +32,8 @@ export const getQuotations = async (req, res) => {
       total: result.total,
       page: result.pageNum,
       limit: result.limitNum,
+      counts: result.statusCounts,
+      meta: { statusCounts: result.statusCounts },
       message: 'Quotations fetched successfully'
     });
   } catch (error) {
@@ -151,8 +157,13 @@ export const emailQuotation = async (req, res) => {
       return badRequest(res, paramErr.details.map(d => d.message).join(', '));
     }
 
-    const result = await quotationService.emailQuotationToClient(req.params.id, req.body, req.user);
-    return ok(res, `Quotation emailed to ${result.sentTo}`, result);
+    const result = await enqueueQuotationEmail({
+      quotationId: req.params.id,
+      payload: req.body,
+      user: req.user,
+    });
+    const recipient = req.body?.to || 'client';
+    return ok(res, `Quotation email queued for ${recipient}`, result);
   } catch (error) {
     if (error.statusCode === 400) return badRequest(res, error.message);
     if (error.statusCode === 404) return notFound(res, error.message);

@@ -28,6 +28,11 @@ const istDate = (year, month, day, hh = 0, mm = 0, ss = 0, ms = 0) =>
  * Week runs Mon 00:00 -> Sun 23:59:59.999 IST.
  */
 export const getIstDateBoundaries = (range = 'all', { startDate, endDate } = {}) => {
+  if (startDate && endDate) {
+    const start = new Date(`${startDate}T00:00:00.000+05:30`);
+    const end = new Date(`${endDate}T23:59:59.999+05:30`);
+    return { start, end };
+  }
   if (startDate || endDate) {
     const parseIst = (val, isEnd) => {
       if (!val) return null;
@@ -72,6 +77,12 @@ export const getIstDateBoundaries = (range = 'all', { startDate, endDate } = {})
         start: istDate(year, month, 1, 0, 0, 0, 0),
         end: istDate(year, month + 1, 0, 23, 59, 59, 999)
       };
+    case 'custom': {
+      if (!startDate || !endDate) return null;
+      const start = new Date(`${startDate}T00:00:00.000+05:30`);
+      const end = new Date(`${endDate}T23:59:59.999+05:30`);
+      return { start, end };
+    }
     case 'all':
     default:
       return null;
@@ -153,27 +164,41 @@ export const buildFollowUpScopeFilter = async ({ user, scope, branchId, leadId }
 
     if (effectiveScope === 'my' && userObjId) {
       const myLeadFilter = {
-        $or: [{ assignedToId: userObjId }, { createdById: userObjId }],
+        assignedToId: userObjId,
         ...(branchObjectId ? { branchId: branchObjectId } : {})
       };
       const myLeads = await Lead.find(myLeadFilter).select('_id').lean();
       const myLeadIds = myLeads.map(l => l._id);
-      if (branchObjectId) {
-        conditions.push({ leadId: { $in: myLeadIds } });
-      } else {
-        conditions.push({
-          $or: [
-            { createdById: userObjId },
-            ...(myLeadIds.length > 0 ? [{ leadId: { $in: myLeadIds } }] : [])
-          ]
-        });
-      }
+      conditions.push({
+        $or: [
+          { assignedToId: userObjId },
+          ...(myLeadIds.length > 0 ? [{ leadId: { $in: myLeadIds } }] : [])
+        ]
+      });
     } else if (branchObjectId) {
       const branchLeads = await Lead.find({ branchId: branchObjectId }).select('_id').lean();
       conditions.push({ leadId: { $in: branchLeads.map(l => l._id) } });
-    } else if (!isAdmin && userBranchId) {
-      const branchLeads = await Lead.find({ branchId: userBranchId }).select('_id').lean();
-      conditions.push({ leadId: { $in: branchLeads.map(l => l._id) } });
+    } else if (!isAdmin) {
+      const managedBranches = await Branch.find({
+        $or: [{ managerId: userObjId }, { headId: userObjId }, { managers: userObjId }]
+      }).select('_id').lean();
+      const rawIds = [
+        ...managedBranches.map(b => String(b._id)),
+        ...(Array.isArray(user.branches) ? user.branches.map(b => String(b?._id || b?.id || b)) : []),
+        ...(Array.isArray(user.branchIds) ? user.branchIds.map(b => String(b?._id || b?.id || b)) : []),
+        ...(userBranchId ? [String(userBranchId)] : [])
+      ].filter(id => mongoose.Types.ObjectId.isValid(id));
+      const uniqueBranchIds = [...new Set(rawIds)].map(id => new mongoose.Types.ObjectId(id));
+      const branchLeads = uniqueBranchIds.length > 0
+        ? await Lead.find({ branchId: { $in: uniqueBranchIds } }).select('_id').lean()
+        : [];
+      const branchLeadIds = branchLeads.map(l => l._id);
+      conditions.push({
+        $or: [
+          { createdById: userObjId },
+          ...(branchLeadIds.length > 0 ? [{ leadId: { $in: branchLeadIds } }] : [])
+        ]
+      });
     }
   } else if (branchObjectId) {
     const branchLeads = await Lead.find({ branchId: branchObjectId }).select('_id').lean();
@@ -191,7 +216,8 @@ export const buildFollowUpDateCondition = (istRange) => {
   return {
     $or: [
       { followUpAt: { $gte: istRange.start, $lte: istRange.end } },
-      { doneAt: { $gte: istRange.start, $lte: istRange.end } }
+      { doneAt: { $gte: istRange.start, $lte: istRange.end } },
+      { followUpAt: { $lt: new Date() }, doneAt: null, status: { $nin: ['Completed', 'completed', 'Done', 'done'] } }
     ]
   };
 };

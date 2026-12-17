@@ -23,6 +23,10 @@ export const createBranchSchema = Joi.object({
     'string.empty': 'State is required',
     'any.required': 'State is required'
   }),
+  gstin: Joi.string().trim().required().messages({
+    'string.empty': 'GSTIN is required',
+    'any.required': 'GSTIN is required'
+  }),
   city: Joi.string().trim().required().messages({
     'string.empty': 'City / District is required',
     'any.required': 'City / District is required'

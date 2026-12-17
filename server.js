@@ -5,6 +5,8 @@ import connectDB from './src/config/db.js';
 import mongoose from 'mongoose';
 import { initSocket } from './src/socket/socket.js';
 import { startFollowUpReminderJob, stopFollowUpReminderJob } from './src/jobs/followUpReminder.job.js';
+import { startQuotationExpiryJob, stopQuotationExpiryJob } from './src/jobs/quotationExpiry.job.js';
+import { initEmailQueue, closeEmailQueue } from './src/queues/email.queue.js';
 
 const PORT = process.env.PORT || 5000;
 
@@ -19,6 +21,11 @@ async function startServer() {
 
     // Start Follow-up Reminder Cron Job (30 min & 2 min before follow-up)
     startFollowUpReminderJob();
+    // Start Quotation Expiry Cron Job (daily at 12:00 AM IST)
+    startQuotationExpiryJob();
+
+    // Initialize BullMQ Email Queue & Worker
+    initEmailQueue();
 
     // 3. Start Listening on all interfaces (IPv4/IPv6 & localhost)
     const server = httpServer.listen(PORT, '0.0.0.0', () => {
@@ -32,6 +39,8 @@ async function startServer() {
     const shutdown = async () => {
       console.log('\nStopping server gracefully...');
       stopFollowUpReminderJob();
+      stopQuotationExpiryJob();
+      await closeEmailQueue();
       server.close(async () => {
         await mongoose.disconnect();
         console.log('MongoDB disconnected. Exiting.');

@@ -18,9 +18,11 @@ export const getDashboardMetrics = async (req, res) => {
 
 export const getDashboardSummary = async (req, res) => {
   try {
-    const { range = 'all', scope = 'me', branchId } = req.query;
+    const { range = 'all', startDate, endDate, scope = 'me', branchId } = req.query;
     const data = await dashboardService.fetchDashboardSummary({
       range,
+      startDate,
+      endDate,
       scope,
       branchId,
       user: req.user

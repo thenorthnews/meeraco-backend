@@ -8,7 +8,8 @@ import {
   updateLead,
   updateLeadStage,
   reassignLead,
-  deleteLead
+  deleteLead,
+  sendLeadEmailController
 } from './lead.controller.js';
 import { authenticate } from '../../middleware/auth.js';
 import { checkPermission } from '../../middleware/checkPermission.js';
@@ -27,5 +28,6 @@ router.put('/:id', checkPermission('leads', 'edit'), updateLead);
 router.patch('/:id/stage', updateLeadStage);
 router.patch('/:id/reassign', reassignLead);
 router.delete('/:id', deleteLead);
+router.post('/:id/send-email', sendLeadEmailController);
 
 export default router;

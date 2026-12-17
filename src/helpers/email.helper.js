@@ -265,66 +265,49 @@ export const sendLeadNotificationEmail = async (toEmail, executiveName, lead) =>
 /**
  * 6. Send Quotation Email to Client
  */
-export const sendQuotationEmail = async ({ toEmail, subject, message, quoteNumber, customerName, subtotal, gstPercent, gstAmount, grandTotal, items = [] }) => {
-  const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const pricing = calculateQuotationPricing(items || [], gstPercent ?? 18);
-  const computedSubtotal = subtotal != null ? Number(subtotal) : pricing.subtotal;
-  const effectiveGstPct = gstPercent != null ? Number(gstPercent) : pricing.gstPercent;
-  const computedGst = gstAmount != null ? Number(gstAmount) : pricing.gstAmount;
-  const computedGrandTotal = grandTotal != null ? Number(grandTotal) : (computedSubtotal + computedGst);
-
-  const itemsRows = pricing.items.map((it, idx) => {
-    const discDisplay = it.discountPercent > 0
-      ? `<span style="color:#dc2626; font-weight:600;">${it.discountPercent}%</span>`
-      : `<span style="color:#94a3b8;">0%</span>`;
-    return `
-    <tr>
-      <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: center; color: #64748b;">${idx + 1}</td>
-      <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 600;">${esc(it.description || 'Genset Equipment')}</td>
-      <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: center; color: #334155;">${it.quantity}</td>
-      <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: right; color: #334155;">₹${Math.round(it.mrp).toLocaleString('en-IN')}</td>
-      <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: center;">${discDisplay}</td>
-      <td style="padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: right; font-weight: 600; color: #0f172a;">₹${Math.round(it.amount).toLocaleString('en-IN')}</td>
-    </tr>
-  `;
-  }).join('');
+export const sendQuotationEmail = async ({
+  toEmail,
+  cc,
+  subject,
+  message,
+  quoteNumber,
+  customerName,
+  companyName,
+  branchName,
+  branchAddress,
+  validUntil,
+  preparedByName,
+  downloadUrl,
+  subtotal,
+  gstPercent,
+  gstAmount,
+  grandTotal,
+  items = [],
+  pdfBase64,
+  pdfFilename
+}) => {
+  const cleanBase64 = pdfBase64 ? String(pdfBase64).replace(/^data:application\/pdf;[^,]*,/i, '').trim() : '';
+  const bodyText = (message && String(message).trim())
+    ? String(message).trim()
+    : `Dear ${customerName || 'Client'},\n\nPlease find attached our quotation for your review.\n\nBest regards,\nMeeraco Power Systems Pvt Ltd`;
 
   const mailOptions = {
     from: `"${appName}" <${senderEmail}>`,
     to: toEmail,
-    subject: subject || `Quotation ${quoteNumber || ''} — ${appName}`,
-    html: `
-      <div style="font-family: Arial, sans-serif; padding: 24px; color: #1e293b; max-width: 680px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
-        <h2 style="color: #dc2626; margin: 0 0 6px;">Quotation ${esc(quoteNumber)}</h2>
-        <p style="color: #475569; font-size: 14px; margin: 0 0 16px;">Prepared for <strong>${esc(customerName || 'Valued Client')}</strong></p>
-        ${message ? `<p style="color: #334155; font-size: 14px; line-height: 1.55; white-space: pre-line; margin: 0 0 18px;">${esc(message)}</p>` : ''}
-        ${itemsRows ? `
-          <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px;">
-            <thead>
-              <tr style="background: #f8fafc; color: #475569;">
-                <th style="padding: 8px 10px; text-align: center; border-bottom: 1px solid #cbd5e1;">#</th>
-                <th style="padding: 8px 10px; text-align: left; border-bottom: 1px solid #cbd5e1;">Product Name</th>
-                <th style="padding: 8px 10px; text-align: center; border-bottom: 1px solid #cbd5e1;">Qty</th>
-                <th style="padding: 8px 10px; text-align: right; border-bottom: 1px solid #cbd5e1;">MRP (Excl. GST)</th>
-                <th style="padding: 8px 10px; text-align: center; border-bottom: 1px solid #cbd5e1;">Discount</th>
-                <th style="padding: 8px 10px; text-align: right; border-bottom: 1px solid #cbd5e1;">Amount</th>
-              </tr>
-            </thead>
-            <tbody>${itemsRows}</tbody>
-          </table>
-        ` : ''}
-        <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 12px;">
-          <tr><td style="padding: 4px 0; color: #64748b;">Subtotal</td><td style="padding: 4px 0; text-align: right; font-weight: 600;">₹${Math.round(computedSubtotal).toLocaleString('en-IN')}</td></tr>
-          <tr><td style="padding: 4px 0; color: #64748b;">GST (${effectiveGstPct}%)</td><td style="padding: 4px 0; text-align: right; font-weight: 600;">₹${Math.round(computedGst).toLocaleString('en-IN')}</td></tr>
-        </table>
-        <div style="padding: 12px 16px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; color: #991b1b;">
-          <span>Grand Total (Inclusive of GST):&nbsp;</span>
-          <span>₹${Math.round(computedGrandTotal).toLocaleString('en-IN')}</span>
-        </div>
-        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
-        <p style="color: #94a3b8; font-size: 12px; margin: 0;">${appName} • Meeraco Power Systems</p>
-      </div>
-    `,
+    ...(cc && String(cc).trim() ? { cc: String(cc).trim() } : {}),
+    subject: subject || `Quotation #${quoteNumber || ''} - Meeraco Power Systems Pvt Ltd`,
+    ...(cleanBase64
+      ? {
+          attachments: [
+            {
+              filename: pdfFilename || `${quoteNumber || 'Quotation'}.pdf`,
+              content: Buffer.from(cleanBase64, 'base64'),
+              contentType: 'application/pdf'
+            }
+          ]
+        }
+      : {}),
+    text: bodyText,
   };
 
   if (!process.env.EMAIL_USER) {
@@ -333,6 +316,24 @@ export const sendQuotationEmail = async ({ toEmail, subject, message, quoteNumbe
   }
   const info = await transporter.sendMail(mailOptions);
   logger.info(`[QUOTATION EMAIL SENT] To: ${toEmail} | Quote: ${quoteNumber} | MsgId: ${info.messageId}`);
+  return info;
+};
+
+export const sendLeadEmail = async ({ toEmail, cc, subject, message }) => {
+  const mailOptions = {
+    from: `"${appName}" <${senderEmail}>`,
+    to: toEmail,
+    ...(cc && String(cc).trim() ? { cc: String(cc).trim() } : {}),
+    subject: subject || 'Regarding Your Enquiry - Meeraco Power Systems Pvt Ltd',
+    text: String(message || '').trim() || 'Thank you for contacting Meeraco Power Systems Pvt Ltd.',
+  };
+
+  if (!process.env.EMAIL_USER) {
+    logger.info(`[EMAIL SIMULATED - NO SMTP ENV] Lead email to ${toEmail}`);
+    return { simulated: true, toEmail };
+  }
+  const info = await transporter.sendMail(mailOptions);
+  logger.info(`[LEAD EMAIL SENT] To: ${toEmail} | MsgId: ${info.messageId}`);
   return info;
 };
 

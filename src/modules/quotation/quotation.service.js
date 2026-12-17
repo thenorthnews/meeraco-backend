@@ -1,10 +1,12 @@
 import mongoose from 'mongoose';
-import { Quotation, Lead, LeadActivity, Customer, User } from '../../models/index.js';
+import { Quotation, Lead, LeadActivity, Customer, User, Branch } from '../../models/index.js';
 import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/socket.js';
 import { recordActivity } from '../lead/lead.service.js';
 import { notifyEvent, NOTIFICATION_TYPE } from '../notification/notification.service.js';
 import { sendQuotationEmail } from '../../helpers/email.helper.js';
 import { calculateQuotationPricing, normalizeQuotationRecord } from './quotationPricing.helper.js';
+import { resolveManagerBranches } from '../../helpers/scopeQueryBuilder.js';
+import { getIstDateBoundaries } from '../followUp/followUp.helper.js';
 
 const isDraftStatus = (status) => /^\s*draft\s*$/i.test(String(status || '').trim());
 
@@ -29,10 +31,10 @@ const isQuoteCreator = (quote, user) => {
 
 export const generateQuoteNumber = async () => {
   const count = await Quotation.countDocuments();
-  return `MEE-Q-${String(count + 1).padStart(5, '0')}`;
+  return `Q-${count + 1}`;
 };
 
-export const fetchQuotations = async ({ status, branchId, leadId, customerId, scope, search, page = 1, limit = 50, user = null }) => {
+export const fetchQuotations = async ({ status, branchId, leadId, customerId, scope, search, range, startDate, endDate, page = 1, limit = 50, user = null }) => {
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.max(1, Number(limit) || 50);
   const skip = (pageNum - 1) * limitNum;
@@ -41,21 +43,22 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
     { isSuperseded: { $ne: true } },
     { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] }
   ];
-  if (status) {
-    if (isDraftStatus(status)) {
-      andClauses.push({ status: /^\s*draft\s*$/i });
-    } else {
-      andClauses.push({ status });
-    }
-  }
   const cleanBranchObjId = toCleanObjectId(branchId);
   const cleanLeadObjId = toCleanObjectId(leadId);
   const cleanCustomerObjId = toCleanObjectId(customerId);
   if (branchId) andClauses.push({ branchId: cleanBranchObjId || branchId });
   if (leadId) andClauses.push({ leadId: cleanLeadObjId || leadId });
   if (customerId) andClauses.push({ customerId: cleanCustomerObjId || customerId });
+  if (range) {
+    const istRange = getIstDateBoundaries(range, { startDate, endDate });
+    if (istRange?.start && istRange?.end) {
+      andClauses.push({ createdAt: { $gte: istRange.start, $lte: istRange.end } });
+    }
+  }
 
   const userObjId = resolveUserObjId(user);
+  let isMyOrExec = false;
+  let isExecUser = false;
   // Strict Draft isolation: Draft quotations are private and visible ONLY to their creator
   andClauses.push(
     userObjId
@@ -78,39 +81,43 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
       ''
     ).toLowerCase();
     const isTopAdmin = roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner');
+    const isExecutive = roleStr.includes('executive');
     const permsList = Array.isArray(user.permissions)
       ? user.permissions
       : (Array.isArray(user.roleId?.permissionsList) ? user.roleId.permissionsList : []);
     const simplified = user.roleId?.simplifiedPermissions || user.simplifiedPermissions || {};
     const canViewOther = isTopAdmin || permsList.includes('view_all_leads') || Boolean(simplified.view_all_leads);
-    const effectiveScope = canViewOther ? (scope || 'team') : 'my';
+    const effectiveScope = isExecutive ? 'my' : (canViewOther ? (scope || 'team') : 'my');
+    isMyOrExec = isExecutive || effectiveScope === 'my';
+    isExecUser = isExecutive;
 
-    if (effectiveScope === 'my') {
-      const myLeads = await Lead.find({
-        $or: [{ assignedToId: userObjId }, { createdById: userObjId }]
-      }).select('_id').lean();
-      const myLeadIds = myLeads.map(l => l._id);
-      andClauses.push({
-        $or: [
-          { createdById: userObjId },
-          ...(myLeadIds.length > 0 ? [{ leadId: { $in: myLeadIds } }] : [])
-        ]
-      });
-    } else if (!isTopAdmin && user.branchId) {
-      // Match Dashboard team scope: non-Admin Managers see their branch's leads/quotations
-      const userBranchId = user.branchId?._id || (mongoose.Types.ObjectId.isValid(user.branchId) ? new mongoose.Types.ObjectId(user.branchId) : null);
-      if (userBranchId) {
-        const branchLeads = await Lead.find({
-          $or: [{ branchId: userBranchId }, { assignedToId: userObjId }, { createdById: userObjId }]
+    if (isExecutive || effectiveScope === 'my') {
+      andClauses.push({ createdById: userObjId });
+      if (isExecutive && !branchId && user.branchId) {
+        const execBranchObjId = toCleanObjectId(user.branchId?._id || user.branchId?.id || user.branchId);
+        if (execBranchObjId) andClauses.push({ branchId: execBranchObjId });
+      } else if (!isExecutive && !isTopAdmin) {
+        const managedBranches = await Branch.find({
+          $or: [{ managerId: userObjId }, { headId: userObjId }, { managers: userObjId }]
         }).select('_id').lean();
-        const branchLeadIds = branchLeads.map(l => l._id);
-        andClauses.push({
-          $or: [
-            { branchId: userBranchId },
-            { createdById: userObjId },
-            ...(branchLeadIds.length > 0 ? [{ leadId: { $in: branchLeadIds } }] : [])
-          ]
-        });
+        const managerBranchIds = [
+          ...resolveManagerBranches(user),
+          ...managedBranches.map(b => b._id)
+        ];
+        if (managerBranchIds.length > 0 && !branchId) {
+          andClauses.push({ branchId: { $in: managerBranchIds } });
+        }
+      }
+    } else if (!isTopAdmin) {
+      const managedBranches = await Branch.find({
+        $or: [{ managerId: userObjId }, { headId: userObjId }, { managers: userObjId }]
+      }).select('_id').lean();
+      const managerBranchIds = [
+        ...resolveManagerBranches(user),
+        ...managedBranches.map(b => b._id)
+      ];
+      if (managerBranchIds.length > 0 && !branchId) {
+        andClauses.push({ branchId: { $in: managerBranchIds } });
       }
     }
   }
@@ -135,9 +142,24 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
     });
   }
 
-  const query = andClauses.length > 0 ? { $and: andClauses } : {};
+  const baseQuery = andClauses.length > 0 ? { $and: andClauses } : {};
+  const isRejectedFilter = String(status || '').trim().toLowerCase() === 'rejected';
+  const queryClauses = [
+    { isDeleted: { $ne: true } },
+    ...(isRejectedFilter ? [] : [{ isSuperseded: { $ne: true } }]),
+    ...andClauses,
+    ...(isRejectedFilter || isExecUser ? [] : [{ $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] }])
+  ];
+  if (status) {
+    if (isDraftStatus(status)) {
+      queryClauses.push({ status: /^\s*draft\s*$/i });
+    } else {
+      queryClauses.push({ status });
+    }
+  }
+  const query = queryClauses.length > 0 ? { $and: queryClauses } : {};
 
-  const [total, quotes] = await Promise.all([
+  const [total, quotes, statusAgg] = await Promise.all([
     Quotation.countDocuments(query),
     Quotation.find(query)
       .populate({
@@ -165,8 +187,52 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limitNum)
-      .lean()
+      .lean(),
+    Quotation.aggregate([
+      {
+        $match: isMyOrExec
+          ? baseQuery
+          : {
+              $and: [
+                ...andClauses,
+                {
+                  $or: [
+                    { status: 'Rejected' },
+                    {
+                      isSuperseded: { $ne: true },
+                      $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }]
+                    }
+                  ]
+                }
+              ]
+            }
+      },
+      { $group: { _id: '$status', count: { $sum: 1 } } }
+    ])
   ]);
+
+  const statusCounts = {
+    all: 0,
+    'Draft': 0,
+    'Pending Approval': 0,
+    'Approved': 0,
+    'Sent': 0,
+    'Accepted': 0,
+    'Rejected': 0,
+    'Expired': 0
+  };
+  for (const row of statusAgg) {
+    const rawKey = String(row._id || '').trim();
+    const count = Number(row.count || 0);
+    statusCounts.all += count;
+    if (/^draft$/i.test(rawKey)) statusCounts['Draft'] += count;
+    else if (/^pending\s*approval$/i.test(rawKey)) statusCounts['Pending Approval'] += count;
+    else if (/^approved$/i.test(rawKey)) statusCounts['Approved'] += count;
+    else if (/^sent$/i.test(rawKey)) statusCounts['Sent'] += count;
+    else if (/^accepted$/i.test(rawKey)) statusCounts['Accepted'] += count;
+    else if (/^rejected$/i.test(rawKey)) statusCounts['Rejected'] += count;
+    else if (/^expired$/i.test(rawKey)) statusCounts['Expired'] += count;
+  }
 
   const leadIdsForChain = quotes.map(q => q.leadId?._id || q.leadId).filter(Boolean);
   const chainDocs = leadIdsForChain.length > 0
@@ -175,6 +241,7 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
   const chainMap = new Map(chainDocs.map(d => [d._id.toString(), d]));
 
   return {
+    statusCounts,
     quotations: quotes.map(q => {
       let prevCount = 0;
       let rejCount = 0;
@@ -527,7 +594,7 @@ export const updateQuotationContent = async (id, data, user = null) => {
   if (!quote) {
     let quoteNumber;
   if (oldQuote) {
-    const baseQuoteNumber = String(oldQuote.quoteNumber || 'MEE-Q-00001').replace(/-R\d+$/i, '');
+    const baseQuoteNumber = String(oldQuote.quoteNumber || 'Q-1').replace(/^MEE-Q-0*(\d+)/i, 'Q-$1').replace(/-R\d+$/i, '');
     const matchRev = String(oldQuote.quoteNumber || '').match(/-R(\d+)$/i);
     const nextRevIdx = matchRev ? Number(matchRev[1]) + 1 : 1;
     quoteNumber = `${baseQuoteNumber}-R${nextRevIdx}`;
@@ -909,7 +976,7 @@ export const createNewQuotation = async (data, creator) => {
 
   let quoteNumber;
   if (oldQuote) {
-    const baseQuoteNumber = String(oldQuote.quoteNumber || 'MEE-Q-00001').replace(/-R\d+$/i, '');
+    const baseQuoteNumber = String(oldQuote.quoteNumber || 'Q-1').replace(/^MEE-Q-0*(\d+)/i, 'Q-$1').replace(/-R\d+$/i, '');
     const matchRev = String(oldQuote.quoteNumber || '').match(/-R(\d+)$/i);
     const nextRevIdx = matchRev ? Number(matchRev[1]) + 1 : 1;
     quoteNumber = `${baseQuoteNumber}-R${nextRevIdx}`;
@@ -1611,8 +1678,8 @@ export const removeQuotation = async (id, user = null) => {
   return { _id: id, message: 'Quotation deleted successfully' };
 };
 
-export const emailQuotationToClient = async (id, { to, subject, message } = {}, user = null) => {
-  const quote = await fetchQuotationById(id);
+export const emailQuotationToClient = async (id, { to, cc, subject, message, pdfBase64, pdfFilename } = {}, user = null) => {
+  const quote = await fetchQuotationById(id, user);
   const recipient = String(to || quote.leadId?.email || quote.customerId?.email || '').trim();
   if (!recipient) {
     const error = new Error('Recipient email address is required');
@@ -1620,19 +1687,38 @@ export const emailQuotationToClient = async (id, { to, subject, message } = {}, 
     throw error;
   }
 
-  const customerName = quote.customerId?.companyName || quote.leadId?.companyName || quote.leadId?.name || 'Client';
+  const customerName = quote.leadId?.name || quote.customerId?.name || 'Client';
+  const companyName = quote.leadId?.company || quote.customerId?.companyName || quote.customerId?.name || customerName;
+  const branchName = quote.branchId?.name || '';
+  const branchAddress = [quote.branchId?.address, quote.branchId?.city, quote.branchId?.state].filter(Boolean).join(', ');
+  const validDays = Number(quote.validityDays) || 7;
+  const validUntilDate = new Date((new Date(quote.createdAt || Date.now()).getTime() || Date.now()) + validDays * 86400000);
+  const validUntil = validUntilDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const preparedByName = quote.createdById?.name || quote.createdBy || user?.name || 'Sales Team';
+  const clientBaseUrl = String(process.env.CLIENT_URL || 'http://localhost:5173').split(',')[0].trim();
+  const downloadUrl = `${clientBaseUrl}/quotations/${quote._id}?download=1`;
+
   const result = await sendQuotationEmail({
     toEmail: recipient,
+    cc,
     subject,
     message,
     quoteNumber: quote.quoteNumber,
     customerName,
+    companyName,
+    branchName,
+    branchAddress,
+    validUntil,
+    preparedByName,
+    downloadUrl,
     subtotal: quote.subtotal,
     discountTotal: quote.discountTotal,
     gstPercent: quote.gstPercent ?? 18,
     gstAmount: Number(quote.gstAmount) || ((Number(quote.cgst) || 0) + (Number(quote.sgst) || 0) + (Number(quote.igst) || 0)),
     grandTotal: quote.grandTotal,
-    items: quote.items || []
+    items: quote.items || [],
+    pdfBase64,
+    pdfFilename
   });
 
   return {

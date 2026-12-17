@@ -5,6 +5,7 @@ import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/so
 import { notifyEvent, NOTIFICATION_TYPE } from '../notification/notification.service.js';
 import { generateCustomerNumber } from '../customer/customer.service.js';
 import { isAdminUser, fetchMyBranches } from '../branch/branch.service.js';
+import { getIstDateBoundaries } from '../followUp/followUp.helper.js';
 
 const toValidObjectId = id => {
   if (!id) return null;
@@ -345,6 +346,7 @@ export const fetchLeadActivities = async (leadId, { page = 1, limit = 5, filter 
     }
   }
 
+
   // 2. Synchronize follow-up records into LeadActivity without creating duplicate entries
   try {
     const leadFollowUps = await FollowUp.find({ leadId: validLeadId }).populate('createdById', 'name').lean();
@@ -609,15 +611,21 @@ export const lookupContactByPhone = async (rawPhone, user = null) => {
 
 export const generateLeadNumber = async () => {
   const count = await Lead.countDocuments();
-  return `L-${String(count + 1).padStart(4, '0')}`;
+  return `L-${count + 1}`;
 };
 
-export const fetchLeads = async ({ stage, status, source, priority, branchId, customerId, date, search, scope, page = 1, limit = 10, user }) => {
+export const fetchLeads = async ({ stage, status, quotationStatus, source, priority, branchId, customerId, date, range, startDate, endDate, search, scope, page = 1, limit = 10, user }) => {
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.max(1, Number(limit) || 10);
   const skip = (pageNum - 1) * limitNum;
 
   const baseQuery = { isDeleted: { $ne: true } };
+  if (range) {
+    const istRange = getIstDateBoundaries(range, { startDate, endDate });
+    if (istRange?.start && istRange?.end) {
+      baseQuery.createdAt = { $gte: istRange.start, $lte: istRange.end };
+    }
+  }
 
   // Customer filter
   if (customerId) {
@@ -626,6 +634,17 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
     } else {
       baseQuery.customerId = customerId;
     }
+  }
+
+  if (stage && stage !== 'All' && String(stage).includes(',')) {
+    const stages = String(stage).split(',').map(s => s.trim()).filter(Boolean);
+    if (stages.length > 0) {
+      baseQuery.stage = { $in: stages };
+    }
+  }
+
+  if (quotationStatus && quotationStatus !== 'All') {
+    baseQuery.quotationStatus = new RegExp(`^${String(quotationStatus).trim()}$`, 'i');
   }
 
   // Source filter
@@ -647,6 +666,37 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
       if (bMatch) baseQuery.branchId = bMatch._id;
     }
   }
+
+  // Enforce assigned-branch scoping for Sales Executive & Sales Manager
+  const leadRoleStr = String(user?.role?.name || user?.role || user?.roleId?.name || '').toLowerCase();
+  const isLeadAdmin = leadRoleStr.includes('admin') || leadRoleStr.includes('super') || leadRoleStr.includes('owner');
+  if (!isLeadAdmin && user) {
+    const managedBranches = await Branch.find({
+      $or: [
+        { managerId: user._id },
+        { headId: user._id },
+        { managers: user._id }
+      ]
+    }).select('_id').lean();
+    const rawAssigned = [
+      ...managedBranches.map(b => String(b._id)),
+      ...(Array.isArray(user.branches) ? user.branches.map(b => String(b?._id || b?.id || b)) : []),
+      ...(Array.isArray(user.branchIds) ? user.branchIds.map(b => String(b?._id || b?.id || b)) : []),
+      ...(user.branchId ? [String(user.branchId?._id || user.branchId)] : [])
+    ].filter(id => mongoose.Types.ObjectId.isValid(id));
+    const uniqueIds = [...new Set(rawAssigned)].map(id => new mongoose.Types.ObjectId(id));
+    if (uniqueIds.length > 0) {
+      if (baseQuery.branchId) {
+        const reqStr = String(baseQuery.branchId);
+        if (!uniqueIds.some(id => String(id) === reqStr)) {
+          baseQuery.branchId = { $in: uniqueIds };
+        }
+      } else {
+        baseQuery.branchId = { $in: uniqueIds };
+      }
+    }
+  }
+
 
   // Single Date filter (matches entire day)
   if (date) {
@@ -800,7 +850,7 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
       notQualifiedCount++;
     } else if (s === 'won' || s === 'deal won') {
       wonCount++;
-    } else if (s === 'lost' || s === 'deal lost' || st === 'closed') {
+    } else if (s === 'lost' || s === 'deal lost') {
       lostCount++;
     } else if (s === 'new') {
       newCount++;
@@ -858,9 +908,33 @@ export const fetchLeads = async ({ stage, status, source, priority, branchId, cu
       } else {
         query.stage = wonFilter.stage;
       }
+    } else if (targetFilter.includes(',')) {
+      const stages = targetFilter.split(',').map(s => s.trim()).filter(Boolean);
+      const regexes = stages.map(s => {
+        const sl = s.toLowerCase();
+        if (sl === 'won' || sl === 'deal won') return /^(Won|Deal Won)$/i;
+        if (sl === 'lost' || sl === 'deal lost') return /^(Lost|Deal Lost)$/i;
+        return new RegExp(`^${s}$`, 'i');
+      });
+      const multiFilter = { stage: { $in: regexes } };
+      if (query.$and) {
+        query.$and = [...query.$and, multiFilter];
+      } else {
+        query.stage = multiFilter.stage;
+      }
     } else {
       query.stage = new RegExp(`^${targetFilter.trim()}$`, 'i');
     }
+  }
+
+
+
+  // Strict "My" scope: only leads directly assigned to current user
+  if (String(scope || '').toLowerCase() === 'my' && user?._id) {
+    const myUserObjId = mongoose.Types.ObjectId.isValid(user._id)
+      ? new mongoose.Types.ObjectId(user._id)
+      : user._id;
+    andClauses.push({ assignedToId: myUserObjId });
   }
 
   const [total, rawLeads, allBranchesList, allProductsList] = await Promise.all([
@@ -1418,6 +1492,7 @@ export const updateLeadDetails = async (id, data, user) => {
       }
     }
   }
+
 
   // Assigned By change
   const newAssigner = data.assignedById || data.assignedBy;
@@ -2026,6 +2101,7 @@ export const submitPublicEnquiry = async (data) => {
       }
     }
   }
+
 
   if (!assignedToId) {
     const adminUser = await User.findOne({ email: 'owner@meeraco.demo' }).select('_id') || await User.findOne().select('_id');

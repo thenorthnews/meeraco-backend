@@ -96,8 +96,10 @@ export const logout = async (req, res) => {
     const deviceToken = req.body?.fcmToken || req.body?.deviceToken || req.body?.token || null;
     const deviceId = req.body?.deviceId || null;
     const platform = req.body?.platform || req.headers['x-platform'] || null;
-    const result = await authService.logoutUser(userId, deviceToken, deviceId, platform);
-    return ok(res, 'Logged out successfully', result);
+    setImmediate(() => {
+      authService.logoutUser(userId, deviceToken, deviceId, platform).catch(() => {});
+    });
+    return ok(res, 'Logged out successfully', { success: true });
   } catch (error) {
     return handleAuthError(res, error, 'Failed to logout');
   }

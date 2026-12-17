@@ -419,6 +419,7 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
   const roleCode = (user?.role?.code || user?.role?.name || user?.role || user?.roleName || '').toString().toLowerCase();
   const isAdmin = roleCode.includes('admin') || roleCode.includes('owner');
   const isManager = roleCode.includes('manager') || roleCode.includes('head');
+  const isExecutive = roleCode.includes('executive');
 
   const userRole = user?.roleId || {};
   const fromList = Array.isArray(userRole.permissionsList) ? userRole.permissionsList : [];
@@ -450,19 +451,55 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
 
   const baseLeadQuery = {};
   const currentUserId = user?._id || user?.id;
+  let allowedBranchIdSet = null;
+  if (!isAdmin) {
+    const managedBranches = await Branch.find({
+      $or: [
+        { managerId: user?._id },
+        { headId: user?._id },
+        { managers: user?._id }
+      ]
+    }).select('_id').lean();
+    const rawIds = [
+      ...managedBranches.map(b => String(b._id)),
+      ...(Array.isArray(user?.branches) ? user.branches.map(b => String(b?._id || b?.id || b)) : []),
+      ...(Array.isArray(user?.branchIds) ? user.branchIds.map(b => String(b?._id || b?.id || b)) : []),
+      ...(user?.branchId ? [String(user.branchId?._id || user.branchId)] : [])
+    ].filter(id => mongoose.Types.ObjectId.isValid(id));
+    allowedBranchIdSet = new Set(rawIds);
+  }
 
-  if (effectiveScope === 'me' && currentUserId) {
+  if (isExecutive && currentUserId) {
+    baseLeadQuery.$or = [
+      { assignedToId: currentUserId },
+      { createdById: currentUserId },
+      { assignedById: currentUserId }
+    ];
+    if (allowedBranchIdSet && allowedBranchIdSet.size > 0) {
+      baseLeadQuery.branchId = { $in: [...allowedBranchIdSet].map(id => new mongoose.Types.ObjectId(id)) };
+    }
+  } else if (effectiveScope === 'me' && currentUserId) {
     baseLeadQuery.$or = [
       { assignedToId: currentUserId },
       { createdById: currentUserId }
     ];
+    if (branchObjectId) {
+      baseLeadQuery.branchId = branchObjectId;
+    } else if (!isAdmin && allowedBranchIdSet && allowedBranchIdSet.size > 0) {
+      baseLeadQuery.branchId = { $in: [...allowedBranchIdSet].map(id => new mongoose.Types.ObjectId(id)) };
+    }
   } else {
     // team scope
     if (branchObjectId) {
       baseLeadQuery.branchId = branchObjectId;
-    } else if (!isAdmin && user?.branchId) {
-      baseLeadQuery.branchId = user.branchId;
+    } else if (!isAdmin && allowedBranchIdSet && allowedBranchIdSet.size > 0) {
+      baseLeadQuery.branchId = { $in: [...allowedBranchIdSet].map(id => new mongoose.Types.ObjectId(id)) };
     }
+  }
+
+  const activeIstRange = getIstDateBoundaries(range, { startDate, endDate });
+  if (activeIstRange) {
+    baseLeadQuery.createdAt = { $gte: activeIstRange.start, $lte: activeIstRange.end };
   }
 
   // Fetch all leads for this scope and active branches in parallel with lean projection
@@ -528,20 +565,20 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
   const currentUserObjId = currentUserId && mongoose.Types.ObjectId.isValid(currentUserId)
     ? new mongoose.Types.ObjectId(currentUserId)
     : null;
-  const quoteAndClauses = [
-    { isSuperseded: { $ne: true } },
-    { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] },
-    currentUserObjId
-      ? { $or: [{ status: { $not: /^\s*draft\s*$/i } }, { status: /^\s*draft\s*$/i, createdById: currentUserObjId }] }
-      : { status: { $not: /^\s*draft\s*$/i } }
-  ];
-  if (effectiveScope === 'me' && currentUserId) {
-    quoteAndClauses.push({
-      $or: [
-        { createdById: currentUserId },
-        ...(scopedLeadObjectIds.length > 0 ? [{ leadId: { $in: scopedLeadObjectIds } }] : [])
-      ]
-    });
+  const quoteAndClauses = isExecutive
+    ? (currentUserId ? [{ createdById: currentUserId }] : [])
+    : [
+        { isSuperseded: { $ne: true } },
+        { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] },
+        currentUserObjId
+          ? { $or: [{ status: { $not: /^\s*draft\s*$/i } }, { status: /^\s*draft\s*$/i, createdById: currentUserObjId }] }
+          : { status: { $not: /^\s*draft\s*$/i } }
+      ];
+  if (!isExecutive && effectiveScope === 'me' && currentUserId) {
+    quoteAndClauses.push({ createdById: currentUserId });
+    if (branchObjectId) {
+      quoteAndClauses.push({ branchId: branchObjectId });
+    }
   } else if (branchObjectId) {
     quoteAndClauses.push({ branchId: branchObjectId });
   } else if (!isAdmin && currentUserId) {
@@ -551,6 +588,15 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
         ...(scopedLeadObjectIds.length > 0 ? [{ leadId: { $in: scopedLeadObjectIds } }] : [])
       ]
     });
+  }
+  if (!isAdmin && !isExecutive && allowedBranchIdSet && allowedBranchIdSet.size > 0 && !branchObjectId) {
+    quoteAndClauses.push({ branchId: { $in: [...allowedBranchIdSet].map(id => new mongoose.Types.ObjectId(id)) } });
+  }
+  quoteAndClauses.push({ isDeleted: { $ne: true } });
+  quoteAndClauses.push({ isSuperseded: { $ne: true } });
+  quoteAndClauses.push({ $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] });
+  if (activeIstRange) {
+    quoteAndClauses.push({ createdAt: { $gte: activeIstRange.start, $lte: activeIstRange.end } });
   }
   const quoteQuery = { $and: quoteAndClauses };
 
@@ -578,6 +624,14 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
       .sort({ followUpAt: 1 })
       .lean()
   ]);
+
+  const nonRejectedQuotes = rawQuotes.filter(q => String(q.status || '').toLowerCase() !== 'rejected');
+  const activeLeadIds = new Set(nonRejectedQuotes.map(q => String(q.leadId?._id || q.leadId || '')));
+  const standaloneRejectedLeads = new Set(
+    rawQuotes
+      .filter(q => String(q.status || '').toLowerCase() === 'rejected' && !activeLeadIds.has(String(q.leadId?._id || q.leadId || '')))
+      .map(q => String(q.leadId?._id || q.leadId || ''))
+  );
 
   const quotesTotal = rawQuotes.length;
   const quotesSent = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'sent').length;
@@ -657,6 +711,12 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
     }
   });
   const byBranch = Array.from(brMap.values())
+    .filter(b => {
+      if (isAdmin) return true;
+      if (branchObjectId) return String(b.id) === String(branchObjectId);
+      if (allowedBranchIdSet && allowedBranchIdSet.size > 0) return allowedBranchIdSet.has(String(b.id));
+      return true;
+    })
     .map(b => ({
       id: b.id,
       name: b.name,
@@ -742,7 +802,7 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
 
   // Latest 5 quotes with essential keys + lead name/company
   const leadLookup = new Map(allScopedLeads.map(l => [l._id.toString(), l]));
-  const quotes = rawQuotes.slice(0, 5).map(q => {
+  const mappedQuotes = rawQuotes.map(q => {
     const qLeadId = q.leadId?._id?.toString() || q.leadId?.toString() || null;
     const matchedLead = (q.leadId && typeof q.leadId === 'object' && q.leadId.name)
       ? q.leadId
@@ -762,7 +822,7 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
   return {
     openLeads,
     pipelineCount,
-    newLeads,
+    newLeads: uncontacted,
     won,
     wonValue,
     lost,
@@ -781,12 +841,10 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
     bySalesperson,
     byBranch,
     monthly,
-    attention: {
-      overdueFollowUps,
-      uncontactedLeads,
-      pendingApprovals
-    },
-    quotes
+    pendingApprovals: quotesPendingApproval,
+    pendingApprovalQuotes: mappedQuotes.filter(q => String(q.status || '').toLowerCase() === 'pending approval'),
+    sentQuotes: mappedQuotes.filter(q => String(q.status || '').toLowerCase() === 'sent'),
+    quotes: []
   };
 };
 
