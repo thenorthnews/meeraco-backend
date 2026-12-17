@@ -1019,14 +1019,11 @@ export const fetchLeads = async ({ stage, status, quotationStatus, source, prior
         query.$or = notQualStageOr;
       }
     } else if (sLower === 'lost' || sLower === 'deal lost') {
-      const lostStageOr = [
-        { stage: /^(Lost|Deal Lost)$/i },
-        { status: 'Closed' }
-      ];
+      const lostFilter = { stage: /^(Lost|Deal Lost)$/i };
       if (query.$and) {
-        query.$and = [...query.$and, { $or: lostStageOr }];
+        query.$and = [...query.$and, lostFilter];
       } else {
-        query.$or = lostStageOr;
+        query.stage = lostFilter.stage;
       }
     } else if (sLower === 'won' || sLower === 'deal won') {
       const wonFilter = { stage: /^(Won|Deal Won)$/i };

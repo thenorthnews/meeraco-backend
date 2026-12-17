@@ -558,32 +558,48 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
   const currentUserObjId = currentUserId && mongoose.Types.ObjectId.isValid(currentUserId)
     ? new mongoose.Types.ObjectId(currentUserId)
     : null;
-  const quoteAndClauses = isExecutive
-    ? (currentUserId ? [{ createdById: currentUserId }] : [])
-    : [
-        { isSuperseded: { $ne: true } },
-        { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] },
-        currentUserObjId
-          ? { $or: [{ status: { $not: /^\s*draft\s*$/i } }, { status: /^\s*draft\s*$/i, createdById: currentUserObjId }] }
-          : { status: { $not: /^\s*draft\s*$/i } }
-      ];
-  if (!isExecutive && effectiveScope === 'me' && currentUserId) {
-    quoteAndClauses.push({ createdById: currentUserId });
+  let quoteAndClauses = [];
+  if (isExecutive) {
+    // Executive sees all quotations linked to their assigned non-deleted leads (regardless of creator/branch)
+    const execLeadDocs = currentUserObjId
+      ? await Lead.find({ isDeleted: { $ne: true }, assignedToId: currentUserObjId }).select('_id').lean()
+      : [];
+    const execAssignedLeadIds = execLeadDocs.map(l => l._id);
+    quoteAndClauses = [
+      { leadId: { $in: execAssignedLeadIds } },
+      currentUserObjId
+        ? { $or: [{ status: { $not: /^\s*draft\s*$/i } }, { status: /^\s*draft\s*$/i, createdById: currentUserObjId }] }
+        : { status: { $not: /^\s*draft\s*$/i } }
+    ];
     if (branchObjectId) {
       quoteAndClauses.push({ branchId: branchObjectId });
     }
-  } else if (branchObjectId) {
-    quoteAndClauses.push({ branchId: branchObjectId });
-  } else if (!isAdmin && currentUserId) {
-    quoteAndClauses.push({
-      $or: [
-        { createdById: currentUserId },
-        ...(scopedLeadObjectIds.length > 0 ? [{ leadId: { $in: scopedLeadObjectIds } }] : [])
-      ]
-    });
-  }
-  if (!isAdmin && !isExecutive && allowedBranchIdSet && allowedBranchIdSet.size > 0 && !branchObjectId) {
-    quoteAndClauses.push({ branchId: { $in: [...allowedBranchIdSet].map(id => new mongoose.Types.ObjectId(id)) } });
+  } else {
+    quoteAndClauses = [
+      { isSuperseded: { $ne: true } },
+      { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] },
+      currentUserObjId
+        ? { $or: [{ status: { $not: /^\s*draft\s*$/i } }, { status: /^\s*draft\s*$/i, createdById: currentUserObjId }] }
+        : { status: { $not: /^\s*draft\s*$/i } }
+    ];
+    if (effectiveScope === 'me' && currentUserId) {
+      quoteAndClauses.push({ createdById: currentUserId });
+      if (branchObjectId) {
+        quoteAndClauses.push({ branchId: branchObjectId });
+      }
+    } else if (branchObjectId) {
+      quoteAndClauses.push({ branchId: branchObjectId });
+    } else if (!isAdmin && currentUserId) {
+      quoteAndClauses.push({
+        $or: [
+          { createdById: currentUserId },
+          ...(scopedLeadObjectIds.length > 0 ? [{ leadId: { $in: scopedLeadObjectIds } }] : [])
+        ]
+      });
+    }
+    if (!isAdmin && allowedBranchIdSet && allowedBranchIdSet.size > 0 && !branchObjectId) {
+      quoteAndClauses.push({ branchId: { $in: [...allowedBranchIdSet].map(id => new mongoose.Types.ObjectId(id)) } });
+    }
   }
   quoteAndClauses.push({ isDeleted: { $ne: true } });
   quoteAndClauses.push({ isSuperseded: { $ne: true } });
@@ -607,6 +623,7 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
   const [rawQuotes, rawFollowUps] = await Promise.all([
     Quotation.find(quoteQuery)
       .select('quoteNumber leadId status approvalStatus grandTotal subtotal createdById createdAt')
+      .populate('leadId', 'name company')
       .populate('createdById', 'name email')
       .sort({ createdAt: -1 })
       .lean(),

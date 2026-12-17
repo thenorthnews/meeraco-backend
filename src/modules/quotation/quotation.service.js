@@ -40,6 +40,7 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
   const skip = (pageNum - 1) * limitNum;
 
   const andClauses = [
+    { isDeleted: { $ne: true } },
     { isSuperseded: { $ne: true } },
     { $or: [{ regeneratedToId: null }, { regeneratedToId: { $exists: false } }] }
   ];
@@ -91,12 +92,16 @@ export const fetchQuotations = async ({ status, branchId, leadId, customerId, sc
     isMyOrExec = isExecutive || effectiveScope === 'my';
     isExecUser = isExecutive;
 
-    if (isExecutive || effectiveScope === 'my') {
+    if (isExecutive) {
+      // Executive sees all quotations linked to leads assigned to them (regardless of who created the quote)
+      const assignedLeadDocs = userObjId
+        ? await Lead.find({ isDeleted: { $ne: true }, assignedToId: userObjId }).select('_id').lean()
+        : [];
+      const assignedLeadIds = assignedLeadDocs.map(l => l._id);
+      andClauses.push({ leadId: { $in: assignedLeadIds } });
+    } else if (effectiveScope === 'my') {
       andClauses.push({ createdById: userObjId });
-      if (isExecutive && !branchId && user.branchId) {
-        const execBranchObjId = toCleanObjectId(user.branchId?._id || user.branchId?.id || user.branchId);
-        if (execBranchObjId) andClauses.push({ branchId: execBranchObjId });
-      } else if (!isExecutive && !isTopAdmin) {
+      if (!isTopAdmin) {
         const managedBranches = await Branch.find({
           $or: [{ managerId: userObjId }, { headId: userObjId }, { managers: userObjId }]
         }).select('_id').lean();
@@ -395,7 +400,7 @@ export const fetchQuotationById = async (id, user = null) => {
       .lean();
   }
 
-  if (!quote) {
+  if (!quote || quote.isDeleted) {
     const error = new Error('Quotation not found');
     error.statusCode = 404;
     throw error;
@@ -412,13 +417,25 @@ export const fetchQuotationById = async (id, user = null) => {
   let currPrevId = quote.regeneratedFromId ? quote.regeneratedFromId.toString() : null;
 
   const roleStr = String(
-    (typeof user?.role === 'string' ? user.role : user?.role?.name) ||
+    (typeof user?.role === 'string' ? user.role : user?.role?.name || user?.role?.code) ||
     user?.roleName ||
     user?.roleId?.name ||
     ''
   ).toLowerCase();
   const isTopAdmin = roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner');
+  const isExecutive = !isTopAdmin && roleStr.includes('executive');
   const userIdStr = String(user?._id || user?.id || '');
+
+  if (user && isExecutive) {
+    const leadAssignedId = String(quote.leadId?.assignedToId?._id || quote.leadId?.assignedToId || '');
+    const isLeadDeleted = Boolean(quote.leadId?.isDeleted);
+    const isAssignedLead = Boolean(!isLeadDeleted && userIdStr && leadAssignedId === userIdStr);
+    if (!isAssignedLead) {
+      const error = new Error('Access denied: You can only view quotations for leads assigned to you.');
+      error.statusCode = 403;
+      throw error;
+    }
+  }
 
   while (currPrevId) {
     if (visitedPrevIds.has(currPrevId)) break;
@@ -440,8 +457,8 @@ export const fetchQuotationById = async (id, user = null) => {
 
     const canSeePrev = !user || isTopAdmin || roleStr.includes('manager') ||
       String(prevQ.createdById?._id || prevQ.createdById || '') === userIdStr ||
-      String(quote.leadId?.assignedToId || '') === userIdStr ||
-      String(quote.leadId?.createdById || '') === userIdStr;
+      String(quote.leadId?.assignedToId?._id || quote.leadId?.assignedToId || '') === userIdStr ||
+      String(quote.leadId?.createdById?._id || quote.leadId?.createdById || '') === userIdStr;
 
     if (prevQ.status === 'Rejected') {
       if (canSeePrev) {
