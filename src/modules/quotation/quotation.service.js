@@ -1184,31 +1184,6 @@ export const createNewQuotation = async (data, creator) => {
 
 export const updateQuotationStatus = async (id, { status, reason, leadId = null }, user = null) => {
   const normalizedTargetStatus = String(status || '').trim().toLowerCase();
-  if (normalizedTargetStatus === 'approved' || normalizedTargetStatus === 'rejected') {
-    const roleStr = String(
-      (typeof user?.role === 'string' ? user.role : user?.role?.name || user?.role?.code) ||
-      user?.roleName ||
-      user?.roleId?.name ||
-      ''
-    ).toLowerCase();
-    const isTopAdmin = roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner');
-    const permsList = Array.isArray(user?.permissions)
-      ? user.permissions
-      : (Array.isArray(user?.roleId?.permissionsList) ? user.roleId.permissionsList : []);
-    const simplified = user?.roleId?.simplifiedPermissions || user?.simplifiedPermissions || {};
-    const hasApprovePerm =
-      isTopAdmin ||
-      permsList.includes('approve_discounts') ||
-      permsList.includes('approve_quotations') ||
-      Boolean(simplified.approve_discounts) ||
-      Boolean(simplified.approve_quotations);
-
-    if (!hasApprovePerm) {
-      const error = new Error('Access denied: You do not have permission to approve or reject quotations.');
-      error.statusCode = 403;
-      throw error;
-    }
-  }
 
   let quote = null;
 
@@ -1311,6 +1286,33 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
     const error = new Error('Quotation is already Won / Accepted and its status cannot be changed.');
     error.statusCode = 422;
     throw error;
+  }
+
+  const isClientReject = normalizedTargetStatus === 'rejected' && String(quote.status || '').trim().toLowerCase() === 'sent';
+  if ((normalizedTargetStatus === 'approved' || normalizedTargetStatus === 'rejected') && !isClientReject) {
+    const roleStr = String(
+      (typeof user?.role === 'string' ? user.role : user?.role?.name || user?.role?.code) ||
+      user?.roleName ||
+      user?.roleId?.name ||
+      ''
+    ).toLowerCase();
+    const isTopAdmin = roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner');
+    const permsList = Array.isArray(user?.permissions)
+      ? user.permissions
+      : (Array.isArray(user?.roleId?.permissionsList) ? user.roleId.permissionsList : []);
+    const simplified = user?.roleId?.simplifiedPermissions || user?.simplifiedPermissions || {};
+    const hasApprovePerm =
+      isTopAdmin ||
+      permsList.includes('approve_discounts') ||
+      permsList.includes('approve_quotations') ||
+      Boolean(simplified.approve_discounts) ||
+      Boolean(simplified.approve_quotations);
+
+    if (!hasApprovePerm) {
+      const error = new Error('Access denied: You do not have permission to approve or reject quotations.');
+      error.statusCode = 403;
+      throw error;
+    }
   }
 
   const prevStatus = quote.status;
