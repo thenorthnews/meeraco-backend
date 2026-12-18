@@ -649,7 +649,6 @@ export const fetchDashboardSummary = async ({ range = 'all', startDate, endDate,
   const quotesReadyToSend = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'approved').length;
   const quotesPendingApproval = rawQuotes.filter(q => (q.status || '').toLowerCase() === 'pending approval' || (q.approvalStatus || '').toLowerCase() === 'pending').length;
   const quotedValue = rawQuotes
-    .filter(q => ['sent', 'accepted', 'approved'].includes((q.status || '').toLowerCase()))
     .reduce((sum, q) => sum + (Number(q.grandTotal || q.subtotal) || 0), 0);
 
   const followUpsSummary = summarizeFollowUps(rawFollowUps, now);

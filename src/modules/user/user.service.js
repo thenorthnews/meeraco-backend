@@ -210,6 +210,12 @@ export const createNewUser = async (data) => {
     .populate('branchId', 'name code')
     .lean();
 
+  if ((populated?.roleId?.name || '').toLowerCase().includes('manager') && populated?.branchId?._id) {
+    await Branch.findByIdAndUpdate(populated.branchId._id, {
+      $set: { managerId: populated._id.toString() }
+    });
+  }
+
   let reportsToName = null;
   if (resolvedManagerId) {
     if (mongoose.isValidObjectId(resolvedManagerId)) {
@@ -333,6 +339,12 @@ export const updateExistingUser = async (id, data) => {
     .populate('roleId', 'name scope')
     .populate('branchId', 'name code')
     .lean();
+
+  if ((updated?.roleId?.name || '').toLowerCase().includes('manager') && updated?.branchId?._id) {
+    await Branch.findByIdAndUpdate(updated.branchId._id, {
+      $set: { managerId: updated._id.toString() }
+    });
+  }
 
   let reportsToName = null;
   const currentMgrId = updated.managerId;

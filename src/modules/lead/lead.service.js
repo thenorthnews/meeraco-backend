@@ -600,7 +600,9 @@ const buildContactLookupRecord = ({ matchedLead, matchedCustomer, allBranchesLis
     source: formattedLead?.source || '',
     priority: formattedLead?.priority || '',
     stage: formattedLead?.stage || '',
-    notes: formattedLead?.notes || '',
+    notes: Array.isArray(formattedLead?.notes)
+      ? (formattedLead.notes[formattedLead.notes.length - 1]?.text || '')
+      : (typeof formattedLead?.notes === 'string' ? formattedLead.notes : (formattedLead?.notes?.text || '')),
     lead: formattedLead
   };
 };
