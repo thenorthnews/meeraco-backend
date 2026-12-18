@@ -7,6 +7,7 @@ import { sendPhoneOTPSMS } from '../../helpers/sms.helper.js';
 import logger from '../../helpers/logger.js';
 import { fetchGeneralSettings } from '../settings/settings.service.js';
 import { upsertUserDeviceToken, removeUserDeviceToken } from '../notification/notification.service.js';
+import { fetchMyBranches } from '../branch/branch.service.js';
 
 const getJwtSecret = () => process.env.JWT_SECRET || 'meeraco-crm-super-secret-key-2026';
 
@@ -128,7 +129,7 @@ export const getUserPermissionsList = async (user, isSuperAdmin = false) => {
  * Standardized User Data Formatter (Single source of truth for all auth responses)
  * Removes redundant/duplicate keys
  */
-export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = []) => {
+export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [], branchesList = null) => {
   if (!user) return null;
 
   const roleName = isSuperAdmin
@@ -147,6 +148,14 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [])
       }
     : null;
 
+  const branchesData = Array.isArray(branchesList)
+    ? branchesList.map(b => ({
+        _id: (b._id || b.id).toString(),
+        name: b.name || '',
+        code: b.code || ''
+      }))
+    : (branchData ? [branchData] : []);
+
   const userId = (user._id || user.id).toString();
   const perms = Array.isArray(permissionsList) ? permissionsList : [];
   const loginCount = Number(user.loginCount || 0);
@@ -162,7 +171,7 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [])
     avatar: user.avatar || '',
     role: roleName,
     roleId,
-    branch: branchData,
+    branches: branchesData,
     permissions: perms,
     deviceTokens: Array.isArray(user.deviceTokens) ? user.deviceTokens : [],
     lastLoginAt: user.lastLoginAt || null,
@@ -411,8 +420,11 @@ export const getProfile = async (userId) => {
     throw error;
   }
 
-  const permissionsList = await getUserPermissionsList(user, isSuperAdmin);
-  return formatAuthUser(user, isSuperAdmin, permissionsList);
+  const [permissionsList, branchesList] = await Promise.all([
+    getUserPermissionsList(user, isSuperAdmin),
+    fetchMyBranches(user).catch(() => [])
+  ]);
+  return formatAuthUser(user, isSuperAdmin, permissionsList, branchesList);
 };
 
 /**
@@ -480,6 +492,9 @@ export const updateProfile = async (userId, data) => {
   }
 
   const isSuperAdmin = user.email === 'owner@meeraco.demo' || user.roleId?.name === 'Admin';
-  const permissionsList = await getUserPermissionsList(user, isSuperAdmin);
-  return formatAuthUser(user, isSuperAdmin, permissionsList);
+  const [permissionsList, branchesList] = await Promise.all([
+    getUserPermissionsList(user, isSuperAdmin),
+    fetchMyBranches(user).catch(() => [])
+  ]);
+  return formatAuthUser(user, isSuperAdmin, permissionsList, branchesList);
 };
