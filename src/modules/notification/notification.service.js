@@ -564,8 +564,8 @@ export const notifyEvent = async (eventType, data = {}) => {
           userId: data.userId,
           excludeUserId: data.actorId || data.excludeUserId || null,
           excludeAdmins: true,
-          title: 'New Lead Assigned',
-          message: `${leadLabel}${parenTag(data.sourceOrCompany)} assigned by ${data.actorName || 'Admin'}.`,
+          title: `New lead: ${leadLabel}`,
+          message: `${data.actorName || 'Admin'} assigned you this lead from the website.`,
           type,
           entityId: data.leadId,
           entityType: 'lead',
@@ -590,8 +590,8 @@ export const notifyEvent = async (eventType, data = {}) => {
           userId: data.userId,
           excludeUserId: data.actorId || data.excludeUserId || null,
           excludeAdmins: true,
-          title: 'Lead Reassigned to You',
-          message: `${leadLabel}${parenTag(data.company)} assigned by ${data.actorName || 'Manager'}.${reasonTag}`,
+          title: `Lead assigned to you: ${leadLabel}`,
+          message: `${data.actorName || 'Manager'} moved this${cleanText(data.company) ? ` ${cleanText(data.company)}` : ''} lead to you.${reasonTag}`,
           type,
           entityId: data.leadId,
           entityType: 'lead',
@@ -604,8 +604,8 @@ export const notifyEvent = async (eventType, data = {}) => {
           userId: data.userId,
           excludeUserId: data.actorId || data.excludeUserId || null,
           excludeAdmins: true,
-          title: 'Lead Reassigned',
-          message: `${leadLabel}${parenTag(data.company)} moved to ${data.newAssigneeName || 'another team member'} by ${data.actorName || 'Manager'}.`,
+          title: `Lead reassigned: ${leadLabel}`,
+          message: `${data.actorName || 'Manager'} reassigned this lead to ${data.newAssigneeName || 'another team member'}.`,
           type,
           entityId: data.leadId,
           entityType: 'lead',
@@ -615,20 +615,20 @@ export const notifyEvent = async (eventType, data = {}) => {
       [NOTIFICATION_TYPE.LEAD_STAGE_CHANGED]: () => {
         const st = String(data.stage || '').trim();
         let stageType = type;
-        let title = `Stage: ${st || 'Updated'}`;
-        let message = `${leadLabel} moved to ${st} by ${data.actorName || 'User'}.`;
+        let title = `Lead ${leadLabel} moved to ${st || 'Updated'}`;
+        let message = `Updated by ${data.actorName || 'User'}.`;
         if (st === 'Won') {
           stageType = 'deal_won';
-          title = 'Deal Won!';
-          message = `${leadLabel} closed as WON by ${data.actorName || 'User'}.`;
+          title = `Deal won: ${leadLabel}`;
+          message = `${data.actorName || 'User'} closed this lead as won.`;
         } else if (st === 'Lost') {
           stageType = 'deal_lost';
-          title = 'Deal Lost';
-          message = `${leadLabel} marked lost by ${data.actorName || 'User'}.${reasonTag}`;
+          title = `Deal lost: ${leadLabel}`;
+          message = `${data.actorName || 'User'} marked this lead as lost.${reasonTag}`;
         } else if (st === 'Qualified') {
           stageType = 'lead_qualified';
-          title = 'Lead Qualified';
-          message = `${leadLabel} qualified by ${data.actorName || 'User'}. Ready for quote.`;
+          title = `Lead ${leadLabel} is qualified`;
+          message = `${data.actorName || 'User'} qualified this lead. You can create a quote now.`;
         }
         return {
           recipients: Array.isArray(data.recipients) ? data.recipients : (data.userId ? [data.userId] : []),
@@ -641,7 +641,8 @@ export const notifyEvent = async (eventType, data = {}) => {
           type: stageType,
           entityId: data.leadId,
           entityType: 'lead',
-          link: leadLink
+          link: leadLink,
+          sendPush: st === 'Won' || st === 'Lost'
         };
       },
       [NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED]: () => {
@@ -654,8 +655,8 @@ export const notifyEvent = async (eventType, data = {}) => {
           excludeUserId: data.excludeUserId || null,
           excludeUserIds: Array.isArray(data.excludeUserIds) ? data.excludeUserIds : [],
           excludeAdmins: true,
-          title: cleanText(data.quoteNumber) ? `Approval Needed: ${cleanText(data.quoteNumber)}` : 'Approval Needed',
-          message: `${leadLabel} quote submitted by ${data.actorName || 'Sales Rep'}.`,
+          title: `Quote ${cleanText(data.quoteNumber) || ''} needs your approval`.replace(/\s+/g, ' ').trim(),
+          message: `${data.actorName || 'Sales Rep'} sent the quote for lead ${leadLabel} for approval.`,
           type,
           entityId: data.quoteId,
           entityType: 'quotation',
@@ -671,8 +672,8 @@ export const notifyEvent = async (eventType, data = {}) => {
           excludeUserId: data.excludeUserId || null,
           excludeUserIds: Array.isArray(data.excludeUserIds) ? data.excludeUserIds : [],
           excludeAdmins: true,
-          title: cleanText(data.quoteNumber) ? `Quote Approved: ${cleanText(data.quoteNumber)}` : 'Quote Approved',
-          message: `${leadLabel} approved by ${data.actorName || 'Manager'}. Ready to send to client.`,
+          title: `Quote ${cleanText(data.quoteNumber) || ''} approved`.replace(/\s+/g, ' ').trim(),
+          message: `${data.actorName || 'Manager'} approved the quote for the Lead ${leadLabel}. You can send it to the client now.`,
           type,
           entityId: data.quoteId,
           entityType: 'quotation',
@@ -687,8 +688,8 @@ export const notifyEvent = async (eventType, data = {}) => {
           branchId: data.branchId || null,
           excludeUserId: data.excludeUserId || null,
           excludeAdmins: true,
-          title: cleanText(data.quoteNumber) ? `Quote Rejected: ${cleanText(data.quoteNumber)}` : 'Quote Rejected',
-          message: `${leadLabel} rejected by ${data.actorName || 'Manager'}.${reasonTag}`,
+          title: `Quote ${cleanText(data.quoteNumber) || ''} rejected`.replace(/\s+/g, ' ').trim(),
+          message: `${data.actorName || 'Manager'} rejected the quote for lead ${leadLabel}.${reasonTag}`,
           type,
           entityId: data.quoteId,
           entityType: 'quotation',
@@ -704,12 +705,13 @@ export const notifyEvent = async (eventType, data = {}) => {
           excludeUserId: data.excludeUserId || null,
           excludeUserIds: Array.isArray(data.excludeUserIds) ? data.excludeUserIds : [],
           excludeAdmins: true,
-          title: cleanText(data.quoteNumber) ? `Quote Sent: ${cleanText(data.quoteNumber)}` : 'Quote Sent',
-          message: `${leadLabel} sent to client by ${data.actorName || 'User'}. Now in Negotiation.`,
+          title: `Quote ${cleanText(data.quoteNumber) || ''} sent to client`.replace(/\s+/g, ' ').trim(),
+          message: `${data.actorName || 'User'} sent the quote to lead ${leadLabel}. The lead is now in Negotiation.`,
           type,
           entityId: data.quoteId,
           entityType: 'quotation',
-          link: quoteLink
+          link: quoteLink,
+          sendPush: false
         };
       },
       [NOTIFICATION_TYPE.QUOTATION_ACCEPTED]: () => ({
@@ -718,8 +720,8 @@ export const notifyEvent = async (eventType, data = {}) => {
         branchId: data.branchId || null,
         excludeUserId: data.excludeUserId || null,
         excludeAdmins: true,
-        title: cleanText(data.quoteNumber) ? `Deal Won: ${cleanText(data.quoteNumber)}` : 'Deal Won',
-        message: `${leadLabel} accepted by client. Closed by ${data.actorName || 'User'}.`,
+        title: `Deal won: ${leadLabel} accepted ${cleanText(data.quoteNumber) || 'quote'}`.trim(),
+        message: `${data.actorName || 'User'} closed the deal.`,
         type,
         entityId: data.leadId || data.quoteId,
         entityType: 'lead',
@@ -727,11 +729,36 @@ export const notifyEvent = async (eventType, data = {}) => {
       }),
       [NOTIFICATION_TYPE.FOLLOWUP_SCHEDULED]: () => {
         if (!data.userId) return null;
+        const fType = cleanText(data.followUpType) || 'Follow-Up';
+        const fLower = fType.toLowerCase();
+        const actor = data.actorName || 'Manager';
+        const dateStr = cleanText(data.formattedDate);
+        const noteStr = cleanText(data.noteText) ? ` Note: ${cleanText(data.noteText)}` : '';
+        const actionNoun = fLower.includes('email')
+          ? 'an email follow-up'
+          : fLower.includes('meeting')
+          ? 'a meeting'
+          : fLower.includes('visit')
+          ? 'a site visit'
+          : 'a call';
+        const reschedNoun = fLower.includes('email')
+          ? 'the email follow-up'
+          : fLower.includes('meeting')
+          ? 'the meeting'
+          : fLower.includes('visit')
+          ? 'the site visit'
+          : 'the call';
+        const title = data.isRescheduled
+          ? `${fType} with ${leadLabel}${dateStr ? ` moved to ${dateStr}` : ' rescheduled'}`
+          : `${fType} scheduled with ${leadLabel}`;
+        const message = data.isRescheduled
+          ? `${actor} rescheduled ${reschedNoun}.${noteStr}`
+          : `${actor} scheduled ${actionNoun}${dateStr ? ` for ${dateStr}` : ''}.${noteStr}`;
         return {
           userId: data.userId,
           excludeUserId: data.excludeUserId || null,
-          title: `${data.followUpType || 'Follow-Up'} ${data.isRescheduled ? 'Rescheduled' : 'Scheduled'}`,
-          message: `${leadLabel}${cleanText(data.formattedDate) ? ` on ${cleanText(data.formattedDate)}` : ''} by ${data.actorName || 'Manager'}.${cleanText(data.noteText) ? ` Note: ${cleanText(data.noteText)}` : ''}`,
+          title,
+          message,
           type,
           entityId: data.followUpId || data.leadId,
           entityType: 'lead',
@@ -740,10 +767,20 @@ export const notifyEvent = async (eventType, data = {}) => {
       },
       [NOTIFICATION_TYPE.FOLLOWUP_REMINDER_30M]: () => {
         if (!data.userId) return null;
+        const fType = cleanText(data.followUpType) || 'Follow-Up';
+        const fLower = fType.toLowerCase();
+        const timeStr = cleanText(data.timeLabel);
+        const msg = fLower.includes('email')
+          ? `Email follow-up to ${leadLabel} in 30 min${timeStr ? `, Scheduled for ${timeStr}` : ''}.`
+          : fLower.includes('meeting')
+          ? `Meeting with ${leadLabel} in 30 min${timeStr ? `, Starts at ${timeStr}` : ''}.`
+          : fLower.includes('visit')
+          ? `Site visit with ${leadLabel}${timeStr ? ` at ${timeStr}` : ' in 30 min'}.`
+          : `Call with ${leadLabel} in 30 min${timeStr ? `, Starts at ${timeStr}` : ''}.`;
         return {
           userId: data.userId,
-          title: `In 30 Min: ${data.followUpType || 'Follow-Up'}`,
-          message: `${leadLabel}${cleanText(data.timeLabel) ? ` scheduled at ${cleanText(data.timeLabel)}` : ' scheduled in 30 minutes'}.`,
+          title: `Follow-up with ${leadLabel}`,
+          message: msg,
           type,
           entityId: data.followUpId || data.leadId,
           entityType: 'followup',
@@ -756,10 +793,20 @@ export const notifyEvent = async (eventType, data = {}) => {
       },
       [NOTIFICATION_TYPE.FOLLOWUP_REMINDER_2M]: () => {
         if (!data.userId) return null;
+        const fType = cleanText(data.followUpType) || 'Follow-Up';
+        const fLower = fType.toLowerCase();
+        const timeStr = cleanText(data.timeLabel);
+        const msg = fLower.includes('email')
+          ? `Email follow-up to ${leadLabel} in 2 min${timeStr ? `, Scheduled for ${timeStr}` : ''}.`
+          : fLower.includes('meeting')
+          ? `Meeting with ${leadLabel} in 2 min${timeStr ? `, Starts at ${timeStr}` : ''}.`
+          : fLower.includes('visit')
+          ? `Site visit with ${leadLabel}${timeStr ? ` at ${timeStr}` : ' in 2 min'}.`
+          : `Call with ${leadLabel} in 2 min${timeStr ? `, Starts at ${timeStr}` : ''}.`;
         return {
           userId: data.userId,
-          title: `Starting Soon: ${data.followUpType || 'Follow-Up'}`,
-          message: `${leadLabel} in 2 mins${parenTag(data.timeLabel)}.`,
+          title: `Follow-up with ${leadLabel}`,
+          message: msg,
           type,
           entityId: data.followUpId || data.leadId,
           entityType: 'followup',
@@ -780,12 +827,13 @@ export const notifyEvent = async (eventType, data = {}) => {
           branchId: data.branchId || null,
           excludeUserId: data.actorId || data.excludeUserId || null,
           excludeAdmins: true,
-          title: data.kva ? `Repeat Enquiry (${data.kva} kVA)` : 'Repeat Enquiry',
-          message: `${leadLabel}${parenTag(data.phone)} requested a quote again on website.`,
+          title: `${leadLabel} enquired again`,
+          message: `Asked again for a${data.kva ? ` ${data.kva} kVA` : ''} quote on the website.${cleanText(data.phone) ? ` Phone: ${cleanText(data.phone)}` : ''}`,
           type,
           entityId: data.leadId,
           entityType: 'lead',
-          link: leadLink
+          link: leadLink,
+          sendPush: false
         };
       }
     };

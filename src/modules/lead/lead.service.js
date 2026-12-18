@@ -1327,7 +1327,7 @@ export const createNewLead = async (data, user) => {
       branchId: lead.branchId || null,
       leadId: lead._id.toString(),
       leadLabel: contactName,
-      sourceOrCompany: lead.company || lead.source || 'Direct',
+      sourceOrCompany: lead.source || lead.company || 'Direct',
       actorId: creatorId,
       actorName: userName,
       sendPush: true
@@ -1585,7 +1585,7 @@ export const updateLeadDetails = async (id, data, user) => {
             userId: newAssignee,
             leadId: lead._id.toString(),
             leadLabel: lead.name || lead.company || 'Lead',
-            sourceOrCompany: lead.company || lead.source || 'Direct',
+            sourceOrCompany: lead.source || lead.company || 'Direct',
             actorId: userId ? String(userId) : undefined,
             actorName: userName
           });
