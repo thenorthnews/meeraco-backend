@@ -86,7 +86,8 @@ export const CANONICAL_PERMISSIONS = [
   'manage_team',
   'export_reports',
   'manage_products',
-  'manage_branches'
+  'manage_branches',
+  'view_general'
 ];
 
 export const getSimplifiedPermissions = (permissionsList = []) => {
