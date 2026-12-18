@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Quotation, Lead, LeadActivity, Customer, User, Branch } from '../../models/index.js';
+import { Quotation, Lead, LeadActivity, Customer, User, Branch, Product } from '../../models/index.js';
 import { getIO, emitCustomerCreated, emitCustomerUpdated } from '../../socket/socket.js';
 import { recordActivity } from '../lead/lead.service.js';
 import { notifyEvent, NOTIFICATION_TYPE } from '../notification/notification.service.js';
@@ -715,6 +715,22 @@ export const updateQuotationContent = async (id, data, user = null) => {
       lead.quotationNumber = quote.quoteNumber;
       lead.quotationId = quote._id;
 
+      const firstLine = Array.isArray(quote.lines) && quote.lines.length > 0 ? quote.lines[0] : null;
+      if (firstLine) {
+        if (!lead.productId && firstLine.productId) {
+          lead.productId = firstLine.productId;
+        }
+        if ((lead.kva === null || lead.kva === undefined) && firstLine.productId) {
+          const prod = await Product.findById(firstLine.productId).select('kva').lean().catch(() => null);
+          if (prod?.kva !== null && prod?.kva !== undefined) {
+            lead.kva = prod.kva;
+          }
+        }
+        if ((!lead.quantity || lead.quantity === 1) && firstLine.qty) {
+          lead.quantity = Number(firstLine.qty) || 1;
+        }
+      }
+
       const userName = user?.name || 'Sales Executive';
       await recordActivity({
         leadId: lead._id,
@@ -1167,6 +1183,33 @@ export const createNewQuotation = async (data, creator) => {
 };
 
 export const updateQuotationStatus = async (id, { status, reason, leadId = null }, user = null) => {
+  const normalizedTargetStatus = String(status || '').trim().toLowerCase();
+  if (normalizedTargetStatus === 'approved' || normalizedTargetStatus === 'rejected') {
+    const roleStr = String(
+      (typeof user?.role === 'string' ? user.role : user?.role?.name || user?.role?.code) ||
+      user?.roleName ||
+      user?.roleId?.name ||
+      ''
+    ).toLowerCase();
+    const isTopAdmin = roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner');
+    const permsList = Array.isArray(user?.permissions)
+      ? user.permissions
+      : (Array.isArray(user?.roleId?.permissionsList) ? user.roleId.permissionsList : []);
+    const simplified = user?.roleId?.simplifiedPermissions || user?.simplifiedPermissions || {};
+    const hasApprovePerm =
+      isTopAdmin ||
+      permsList.includes('approve_discounts') ||
+      permsList.includes('approve_quotations') ||
+      Boolean(simplified.approve_discounts) ||
+      Boolean(simplified.approve_quotations);
+
+    if (!hasApprovePerm) {
+      const error = new Error('Access denied: You do not have permission to approve or reject quotations.');
+      error.statusCode = 403;
+      throw error;
+    }
+  }
+
   let quote = null;
 
   // 1. Try finding by MongoDB ObjectId if valid

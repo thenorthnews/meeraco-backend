@@ -340,6 +340,7 @@ export const updateFollowUpContent = async (id, data, user = null) => {
     await notifyEvent(NOTIFICATION_TYPE.FOLLOWUP_SCHEDULED, {
       userId: updateTargetId,
       excludeUserId: updateActorId,
+      isRescheduled: true,
       followUpId: followUp._id.toString(),
       leadId: followUp.leadId ? followUp.leadId.toString() : '',
       leadLabel: linkedLeadForUpdate?.name || linkedLeadForUpdate?.company || 'Lead',

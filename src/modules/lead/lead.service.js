@@ -1085,8 +1085,6 @@ export const fetchLeads = async ({ stage, status, quotationStatus, source, prior
       productKvaMap.set(Number(p.kva), p._id.toString());
     }
   });
-  const fallbackProductId = allProductsList[0]?._id?.toString() || null;
-
   const leads = rawLeads.map(l => {
     const resolvedAssignedTo = l.assignedToId?.name || defaultOwnerName;
     const resolvedAssignedBy = l.assignedById?.name || l.createdById?.name || '—';
@@ -1102,13 +1100,10 @@ export const fetchLeads = async ({ stage, status, quotationStatus, source, prior
       : (l.productId ? l.productId.toString() : null);
 
     if (!resolvedProductId && l.kva) {
-      resolvedProductId = productKvaMap.get(Number(l.kva)) || fallbackProductId;
+      resolvedProductId = productKvaMap.get(Number(l.kva)) || null;
       if (resolvedProductId) {
         Lead.updateOne({ _id: l._id }, { $set: { productId: resolvedProductId } }).catch(() => {});
       }
-    } else if (!resolvedProductId && fallbackProductId) {
-      resolvedProductId = fallbackProductId;
-      Lead.updateOne({ _id: l._id }, { $set: { productId: resolvedProductId } }).catch(() => {});
     }
 
     const resolvedAssignedToId = l.assignedToId?._id
@@ -1329,6 +1324,7 @@ export const createNewLead = async (data, user) => {
   if (targetAssigneeId && targetAssigneeId !== creatorId) {
     await notifyEvent(NOTIFICATION_TYPE.LEAD_ASSIGNED, {
       userId: targetAssigneeId,
+      branchId: lead.branchId || null,
       leadId: lead._id.toString(),
       leadLabel: contactName,
       sourceOrCompany: lead.company || lead.source || 'Direct',

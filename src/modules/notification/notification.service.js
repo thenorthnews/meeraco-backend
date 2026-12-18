@@ -229,7 +229,7 @@ export const sendNotification = async ({
       for (const u of activeUsers) {
         const rName = (u.roleId?.name || '').toLowerCase();
         const userBranchId = u.branchId?._id ? String(u.branchId._id) : (u.branchId ? String(u.branchId) : null);
-        const branchMatches = !targetBranchId || !userBranchId || userBranchId === targetBranchId;
+        const branchMatches = !targetBranchId || (Boolean(userBranchId) && userBranchId === targetBranchId);
         const isOwnerOrAdmin = rName.includes('admin') || rName.includes('owner') || u.email === 'owner@meeraco.demo';
         const isBranchManager = rName.includes('manager') && branchMatches;
         const isSalesExecutive = rName.includes('executive') && branchMatches;
@@ -249,7 +249,7 @@ export const sendNotification = async ({
           }
         }
       }
-      if (normalizedRoles.includes('manager') && !matchedAnyManager) {
+      if (normalizedRoles.includes('manager') && !matchedAnyManager && !targetBranchId) {
         for (const u of activeUsers) {
           const rName = (u.roleId?.name || '').toLowerCase();
           if (rName.includes('manager')) {
@@ -550,13 +550,22 @@ export const notifyEvent = async (eventType, data = {}) => {
     const leadLink = data.leadId ? `/leads/${data.leadId}` : (data.link || '');
     const quoteLink = data.leadId ? `/leads/${data.leadId}` : (data.quoteId ? `/quotations/${data.quoteId}` : (data.link || ''));
 
+    const cleanText = val => String(val || '').trim();
+    const parenTag = val => {
+      const t = cleanText(val);
+      return t ? ` (${t})` : '';
+    };
+    const reasonTag = cleanText(data.reason) ? ` Reason: ${cleanText(data.reason)}.` : '';
+
     const builders = {
       [NOTIFICATION_TYPE.LEAD_ASSIGNED]: () => {
         if (!data.userId) return null;
         return {
           userId: data.userId,
+          excludeUserId: data.actorId || data.excludeUserId || null,
+          excludeAdmins: true,
           title: 'New Lead Assigned',
-          message: `Lead "${leadLabel}" (${data.sourceOrCompany || 'Direct'}) has been assigned to you by ${data.actorName || 'Admin'}.`,
+          message: `${leadLabel}${parenTag(data.sourceOrCompany)} assigned by ${data.actorName || 'Admin'}.`,
           type,
           entityId: data.leadId,
           entityType: 'lead',
@@ -579,8 +588,10 @@ export const notifyEvent = async (eventType, data = {}) => {
         if (!data.userId) return null;
         return {
           userId: data.userId,
+          excludeUserId: data.actorId || data.excludeUserId || null,
+          excludeAdmins: true,
           title: 'Lead Reassigned to You',
-          message: `Lead "${leadLabel}"${data.company ? ` (${data.company})` : ''} has been reassigned to you by ${data.actorName || 'Manager'}${data.reason ? `. Reason: ${data.reason}` : ''}.`,
+          message: `${leadLabel}${parenTag(data.company)} assigned by ${data.actorName || 'Manager'}.${reasonTag}`,
           type,
           entityId: data.leadId,
           entityType: 'lead',
@@ -591,8 +602,10 @@ export const notifyEvent = async (eventType, data = {}) => {
         if (!data.userId) return null;
         return {
           userId: data.userId,
+          excludeUserId: data.actorId || data.excludeUserId || null,
+          excludeAdmins: true,
           title: 'Lead Reassigned',
-          message: `Lead "${leadLabel}"${data.company ? ` (${data.company})` : ''} previously assigned to you has been reassigned to ${data.newAssigneeName || 'another team member'} by ${data.actorName || 'Manager'}.`,
+          message: `${leadLabel}${parenTag(data.company)} moved to ${data.newAssigneeName || 'another team member'} by ${data.actorName || 'Manager'}.`,
           type,
           entityId: data.leadId,
           entityType: 'lead',
@@ -602,26 +615,27 @@ export const notifyEvent = async (eventType, data = {}) => {
       [NOTIFICATION_TYPE.LEAD_STAGE_CHANGED]: () => {
         const st = String(data.stage || '').trim();
         let stageType = type;
-        let title = `Lead Stage Updated (${st || 'Updated'})`;
-        let message = `Lead "${leadLabel}" stage updated to ${st} by ${data.actorName || 'User'}.`;
+        let title = `Stage: ${st || 'Updated'}`;
+        let message = `${leadLabel} moved to ${st} by ${data.actorName || 'User'}.`;
         if (st === 'Won') {
           stageType = 'deal_won';
-          title = 'Deal Closed - WON!';
-          message = `Deal for "${leadLabel}" has been closed as WON by ${data.actorName || 'User'}!`;
+          title = 'Deal Won! 🎉';
+          message = `${leadLabel} closed as WON by ${data.actorName || 'User'}.`;
         } else if (st === 'Lost') {
           stageType = 'deal_lost';
-          title = 'Deal Marked as Lost';
-          message = `Lead "${leadLabel}" was marked as LOST by ${data.actorName || 'User'}${data.reason ? `: ${data.reason}` : ''}.`;
+          title = 'Deal Lost';
+          message = `${leadLabel} marked lost by ${data.actorName || 'User'}.${reasonTag}`;
         } else if (st === 'Qualified') {
           stageType = 'lead_qualified';
           title = 'Lead Qualified';
-          message = `Lead "${leadLabel}" marked as QUALIFIED by ${data.actorName || 'User'}. Ready for quotation.`;
+          message = `${leadLabel} qualified by ${data.actorName || 'User'}. Ready for quote.`;
         }
         return {
           recipients: Array.isArray(data.recipients) ? data.recipients : (data.userId ? [data.userId] : []),
-          roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+          roles: ['manager'],
           branchId: data.branchId || null,
-          excludeUserId: data.excludeUserId || null,
+          excludeUserId: data.actorId || data.excludeUserId || null,
+          excludeAdmins: true,
           title,
           message,
           type: stageType,
@@ -635,12 +649,13 @@ export const notifyEvent = async (eventType, data = {}) => {
         const approvalTarget = isMgr ? 'Admin' : 'Sales Manager';
         return {
           recipients: Array.isArray(data.recipients) ? data.recipients : [],
-          roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+          roles: ['manager'],
           branchId: data.branchId || null,
           excludeUserId: data.excludeUserId || null,
           excludeUserIds: Array.isArray(data.excludeUserIds) ? data.excludeUserIds : [],
-          title: `Quotation Awaiting ${approvalTarget} Approval`,
-          message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" submitted for approval by ${data.actorName || 'Sales Rep'}.`,
+          excludeAdmins: true,
+          title: cleanText(data.quoteNumber) ? `Approval Needed: ${cleanText(data.quoteNumber)}` : 'Approval Needed',
+          message: `${leadLabel} quote submitted by ${data.actorName || 'Sales Rep'}.`,
           type,
           entityId: data.quoteId,
           entityType: 'quotation',
@@ -651,12 +666,13 @@ export const notifyEvent = async (eventType, data = {}) => {
         const recipients = Array.isArray(data.recipients) ? data.recipients : (data.userId ? [data.userId] : []);
         return {
           recipients,
-          roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+          roles: ['manager'],
           branchId: data.branchId || null,
           excludeUserId: data.excludeUserId || null,
           excludeUserIds: Array.isArray(data.excludeUserIds) ? data.excludeUserIds : [],
-          title: 'Quotation Approved',
-          message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" has been APPROVED by ${data.actorName || 'Manager'}! You can now send it to the client.`,
+          excludeAdmins: true,
+          title: cleanText(data.quoteNumber) ? `Quote Approved: ${cleanText(data.quoteNumber)}` : 'Quote Approved',
+          message: `${leadLabel} approved by ${data.actorName || 'Manager'}. Ready to send to client.`,
           type,
           entityId: data.quoteId,
           entityType: 'quotation',
@@ -667,11 +683,12 @@ export const notifyEvent = async (eventType, data = {}) => {
         const recipients = Array.isArray(data.recipients) ? data.recipients : (data.userId ? [data.userId] : []);
         return {
           recipients,
-          roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+          roles: ['manager'],
           branchId: data.branchId || null,
           excludeUserId: data.excludeUserId || null,
-          title: 'Quotation Rejected',
-          message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" was REJECTED by ${data.actorName || 'Manager'}: ${data.reason || 'Changes requested'}.`,
+          excludeAdmins: true,
+          title: cleanText(data.quoteNumber) ? `Quote Rejected: ${cleanText(data.quoteNumber)}` : 'Quote Rejected',
+          message: `${leadLabel} rejected by ${data.actorName || 'Manager'}.${reasonTag}`,
           type,
           entityId: data.quoteId,
           entityType: 'quotation',
@@ -682,12 +699,13 @@ export const notifyEvent = async (eventType, data = {}) => {
         const recipients = Array.isArray(data.recipients) ? data.recipients : (data.userId ? [data.userId] : []);
         return {
           recipients,
-          roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+          roles: ['manager'],
           branchId: data.branchId || null,
           excludeUserId: data.excludeUserId || null,
           excludeUserIds: Array.isArray(data.excludeUserIds) ? data.excludeUserIds : [],
-          title: 'Quotation Sent to Client',
-          message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" has been SENT to client by ${data.actorName || 'User'}. Deal is now in Negotiation!`,
+          excludeAdmins: true,
+          title: cleanText(data.quoteNumber) ? `Quote Sent: ${cleanText(data.quoteNumber)}` : 'Quote Sent',
+          message: `${leadLabel} sent to client by ${data.actorName || 'User'}. Now in Negotiation.`,
           type,
           entityId: data.quoteId,
           entityType: 'quotation',
@@ -696,11 +714,12 @@ export const notifyEvent = async (eventType, data = {}) => {
       },
       [NOTIFICATION_TYPE.QUOTATION_ACCEPTED]: () => ({
         recipients: Array.isArray(data.recipients) ? data.recipients : [],
-        roles: Array.isArray(data.roles) ? data.roles : ['admin', 'manager'],
+        roles: ['manager'],
         branchId: data.branchId || null,
         excludeUserId: data.excludeUserId || null,
-        title: 'Deal Closed - WON!',
-        message: `Quotation ${data.quoteNumber || ''} for "${leadLabel}" accepted by client! Deal WON by ${data.actorName || 'User'}.`,
+        excludeAdmins: true,
+        title: cleanText(data.quoteNumber) ? `Deal Won: ${cleanText(data.quoteNumber)} 🎉` : 'Deal Won 🎉',
+        message: `${leadLabel} accepted by client. Closed by ${data.actorName || 'User'}.`,
         type,
         entityId: data.leadId || data.quoteId,
         entityType: 'lead',
@@ -711,8 +730,8 @@ export const notifyEvent = async (eventType, data = {}) => {
         return {
           userId: data.userId,
           excludeUserId: data.excludeUserId || null,
-          title: `Follow-Up Scheduled (${data.followUpType || 'Follow-Up'})`,
-          message: `${data.followUpType || 'Follow-Up'} scheduled for "${leadLabel}" on ${data.formattedDate || ''} by ${data.actorName || 'Manager'}.${data.noteText ? ` Note: ${data.noteText}` : ''}`,
+          title: `${data.followUpType || 'Follow-Up'} ${data.isRescheduled ? 'Rescheduled' : 'Scheduled'}`,
+          message: `${leadLabel}${cleanText(data.formattedDate) ? ` on ${cleanText(data.formattedDate)}` : ''} by ${data.actorName || 'Manager'}.${cleanText(data.noteText) ? ` Note: ${cleanText(data.noteText)}` : ''}`,
           type,
           entityId: data.followUpId || data.leadId,
           entityType: 'lead',
@@ -723,8 +742,8 @@ export const notifyEvent = async (eventType, data = {}) => {
         if (!data.userId) return null;
         return {
           userId: data.userId,
-          title: 'Follow-Up in 30 Minutes',
-          message: `${data.followUpType || 'Follow-Up'} for "${leadLabel}" is scheduled in 30 minutes${data.timeLabel ? ` (${data.timeLabel})` : ''}.`,
+          title: `In 30 Min: ${data.followUpType || 'Follow-Up'}`,
+          message: `${leadLabel}${cleanText(data.timeLabel) ? ` scheduled at ${cleanText(data.timeLabel)}` : ' scheduled in 30 minutes'}.`,
           type,
           entityId: data.followUpId || data.leadId,
           entityType: 'followup',
@@ -739,8 +758,8 @@ export const notifyEvent = async (eventType, data = {}) => {
         if (!data.userId) return null;
         return {
           userId: data.userId,
-          title: 'Follow-Up in 2 Minutes',
-          message: `${data.followUpType || 'Follow-Up'} for "${leadLabel}" is starting in 2 minutes${data.timeLabel ? ` (${data.timeLabel})` : ''}.`,
+          title: `Starting Soon: ${data.followUpType || 'Follow-Up'}`,
+          message: `${leadLabel} in 2 mins${parenTag(data.timeLabel)}.`,
           type,
           entityId: data.followUpId || data.leadId,
           entityType: 'followup',
@@ -752,11 +771,17 @@ export const notifyEvent = async (eventType, data = {}) => {
         };
       },
       [NOTIFICATION_TYPE.REPEAT_WEBSITE_ENQUIRY]: () => {
-        if (!data.userId) return null;
+        const recipients = Array.isArray(data.recipients)
+          ? data.recipients
+          : [data.userId, data.assignedToId, data.assignedById].filter(Boolean);
         return {
-          userId: data.userId,
-          title: 'Repeat Enquiry from Existing Lead',
-          message: `Lead "${leadLabel}" (${data.phone || ''}) submitted a new website enquiry for ${data.kva ? `${data.kva} kVA Genset` : 'Genset'}.`,
+          recipients,
+          roles: ['manager'],
+          branchId: data.branchId || null,
+          excludeUserId: data.actorId || data.excludeUserId || null,
+          excludeAdmins: true,
+          title: data.kva ? `Repeat Enquiry (${data.kva} kVA)` : 'Repeat Enquiry',
+          message: `${leadLabel}${parenTag(data.phone)} requested a quote again on website.`,
           type,
           entityId: data.leadId,
           entityType: 'lead',
