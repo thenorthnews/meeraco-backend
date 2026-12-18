@@ -619,7 +619,7 @@ export const notifyEvent = async (eventType, data = {}) => {
         let message = `${leadLabel} moved to ${st} by ${data.actorName || 'User'}.`;
         if (st === 'Won') {
           stageType = 'deal_won';
-          title = 'Deal Won! 🎉';
+          title = 'Deal Won!';
           message = `${leadLabel} closed as WON by ${data.actorName || 'User'}.`;
         } else if (st === 'Lost') {
           stageType = 'deal_lost';
@@ -718,7 +718,7 @@ export const notifyEvent = async (eventType, data = {}) => {
         branchId: data.branchId || null,
         excludeUserId: data.excludeUserId || null,
         excludeAdmins: true,
-        title: cleanText(data.quoteNumber) ? `Deal Won: ${cleanText(data.quoteNumber)} 🎉` : 'Deal Won 🎉',
+        title: cleanText(data.quoteNumber) ? `Deal Won: ${cleanText(data.quoteNumber)}` : 'Deal Won',
         message: `${leadLabel} accepted by client. Closed by ${data.actorName || 'User'}.`,
         type,
         entityId: data.leadId || data.quoteId,
