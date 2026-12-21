@@ -16,6 +16,25 @@ async function runSeed() {
     throw new Error(`Required roles not found in DB. Found: ${roles.map(r => r.name).join(', ')}`);
   }
 
+  // Ensure Admin role has the exact 10 simplified permissions enabled
+  const adminPerms = [
+    'view_assigned_leads',
+    'view_all_leads',
+    'create_edit_leads',
+    'reassign_leads',
+    'approve_discounts',
+    'manage_team',
+    'export_reports',
+    'manage_products',
+    'manage_branches',
+    'view_general'
+  ];
+  const adminSimplified = Object.fromEntries(adminPerms.map(k => [k, true]));
+  await Role.updateOne(
+    { _id: adminRole._id },
+    { $set: { simplifiedPermissions: adminSimplified, permissionsList: adminPerms } }
+  );
+
   // Remove all existing users and branches
   await User.deleteMany({});
   await Branch.deleteMany({});
