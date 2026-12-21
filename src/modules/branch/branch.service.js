@@ -34,21 +34,6 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
     conditions.push({ state });
   }
 
-  // Scope by token user: Admin sees all branches; Manager/Executive sees only assigned branches
-  if (user && !isAdminUser(user)) {
-    const uidStr = String(user._id || user.id || user.userId || '');
-    const assignedIds = extractUserAssignedBranchIds(user);
-    const assignedObjIds = assignedIds
-      .filter(id => mongoose.Types.ObjectId.isValid(id))
-      .map(id => new mongoose.Types.ObjectId(id));
-    conditions.push({
-      $or: [
-        ...(assignedObjIds.length > 0 ? [{ _id: { $in: assignedObjIds } }] : []),
-        ...(uidStr ? [{ managerId: uidStr }] : [])
-      ]
-    });
-  }
-
   const searchTerm = (search || q || '').trim();
   if (searchTerm) {
     conditions.push({
