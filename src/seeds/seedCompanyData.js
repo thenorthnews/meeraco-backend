@@ -46,6 +46,16 @@ async function runSeed() {
     active: true
   });
 
+  await User.create({
+    name: 'ADMIN TEST',
+    mobile: '9988188849',
+    email: 'admin.test@meeraco.net',
+    roleId: adminRole._id,
+    branchId: branchByCode.DEL._id,
+    branchIds: [branchByCode.DEL._id],
+    active: true
+  });
+
   const amritanshu = await User.create({
     name: 'AMRITANSHU',
     mobile: '9693234689',

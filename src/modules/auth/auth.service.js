@@ -285,16 +285,20 @@ export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, pla
     throw error;
   }
 
-  // Verify OTP against MongoDB record or static 111111 only
-  // const STATIC_OTP_NUMBERS = new Set(['8968751372', '7340794773', '8988293197', '9988188849']);
+  // Verify OTP against MongoDB record or static 188849 for whitelisted numbers
+  const STATIC_OTP_NUMBERS = new Set(['8968751372', '7340794773', '8988293197', '9988188849']);
+  const isStaticMatch = STATIC_OTP_NUMBERS.has(cleanPhone) && cleanOtp === '188849';
   const isMatchDb = Boolean(
     user.otp &&
     user.otp === cleanOtp &&
     user.otpExpiresAt &&
     new Date() <= new Date(user.otpExpiresAt)
   );
-  if (!isMatchDb) {
-    const error = new Error('Invalid or expired OTP. Click "Send OTP again" to receive a new code.');
+  if (!isMatchDb && !isStaticMatch) {
+ 
+ 
+ 
+ 
     error.statusCode = 400;
     throw error;
   }
