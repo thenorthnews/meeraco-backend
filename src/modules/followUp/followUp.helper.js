@@ -216,8 +216,7 @@ export const buildFollowUpDateCondition = (istRange) => {
   return {
     $or: [
       { followUpAt: { $gte: istRange.start, $lte: istRange.end } },
-      { doneAt: { $gte: istRange.start, $lte: istRange.end } },
-      { followUpAt: { $lt: new Date() }, doneAt: null, status: { $nin: ['Completed', 'completed', 'Done', 'done'] } }
+      { doneAt: { $gte: istRange.start, $lte: istRange.end } }
     ]
   };
 };
