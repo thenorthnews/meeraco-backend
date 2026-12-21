@@ -1681,6 +1681,11 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
     }
   }
 
+  const leadIdStr = quote.leadId ? String(quote.leadId._id || quote.leadId) : null;
+  if (leadIdStr) {
+    await quote.populate('leadId', 'name company phone email branchId');
+  }
+
   if (io) {
     io.emit('quotation:status_changed', {
       quote,
@@ -1688,15 +1693,15 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
       by: userName,
       byUserId: userId ? String(userId) : null,
       reason,
-      leadId: quote.leadId ? quote.leadId.toString() : null
+      leadId: leadIdStr
     });
     io.emit('quotation:updated', quote);
     console.log(`⚡ [Realtime][Quotation] quotation:status_changed emitted | quote=${quote.quoteNumber} status=${status} by=${userName}`);
 
-    if (status === 'Accepted' && quote.leadId) {
+    if (status === 'Accepted' && leadIdStr) {
       io.emit('lead:stage_changed', {
-        id: quote.leadId.toString(),
-        leadId: quote.leadId.toString(),
+        id: leadIdStr,
+        leadId: leadIdStr,
         stage: 'Won',
         status: 'Converted',
         by: userName

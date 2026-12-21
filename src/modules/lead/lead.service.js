@@ -1077,7 +1077,7 @@ export const fetchLeads = async ({ stage, status, quotationStatus, source, prior
   const visibleQuotationMap = await resolveVisibleQuotationMapForLeads(rawLeads.map(l => l._id), user);
   const currentUserIdStr = toValidObjectId(user?._id || user?.id || user?.userId)?.toString() || null;
 
-  const defaultOwnerName = user?.name || 'Unassigned';
+  const defaultOwnerName = 'Unassigned';
 
   const productKvaMap = new Map();
   allProductsList.forEach(p => {
@@ -1169,7 +1169,7 @@ export const fetchLeadById = async (id, user) => {
 
   const visibleQuotationMap = await resolveVisibleQuotationMapForLeads([lead._id], user);
   const currentUserIdStr = toValidObjectId(user?._id || user?.id || user?.userId)?.toString() || null;
-  const defaultOwner = user?.name || 'Unassigned';
+  const defaultOwner = 'Unassigned';
 
   return formatLeadResponse(lead, {
     productId: resolvedProductId,

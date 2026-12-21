@@ -240,7 +240,7 @@ export const sendNotification = async ({
           if (normalizedRoles.includes('admin') && isOwnerOrAdmin) {
             targetIds.add(u._id.toString());
           }
-          if (normalizedRoles.includes('manager') && (isBranchManager || isOwnerOrAdmin)) {
+          if (normalizedRoles.includes('manager') && isBranchManager) {
             targetIds.add(u._id.toString());
             if (isBranchManager) matchedAnyManager = true;
           }
