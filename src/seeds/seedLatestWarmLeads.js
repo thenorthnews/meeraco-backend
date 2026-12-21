@@ -1,9 +1,6 @@
-import XLSX from 'xlsx';
+import fs from 'fs';
 import connectDB from '../config/db.js';
 import { Lead, User, Branch, FollowUp } from '../models/index.js';
-
-const EXCEL_PATH =
-  'C:/Users/Admin/.gemini/antigravity/brain/577a132d-830c-4567-9f57-f9ce9ff38a7f/.user_uploaded/media_1797844903486_8a17fd1a.xlsx';
 
 function cleanPhone(val) {
   const digits = String(val || '').replace(/\D/g, '');
@@ -71,37 +68,28 @@ async function run() {
   }
   await Lead.deleteMany({ leadNumber: /^LD-/ });
 
-  const wb = XLSX.readFile(EXCEL_PATH);
-  const ws = wb.Sheets[wb.SheetNames[0]];
-  const data = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  const rows = JSON.parse(
+    fs.readFileSync(new URL('./latestWarmLeads.json', import.meta.url), 'utf-8')
+  );
 
   const leadsToInsert = [];
   const followUpDates = [];
   let seq = 1;
 
-  for (let i = 2; i < data.length; i++) {
-    const r = data[i];
-    const customerName = String(r[0] || '').trim();
+  for (const r of rows) {
+    const customerName = String(r.customerName || '').trim();
     if (!customerName) continue;
 
-    const lqd = String(r[11] || '').trim();
-    const qt = String(r[8] || '').trim();
-    const dateStr = lqd.endsWith('.12.26') ? lqd : (qt.endsWith('.12.26') ? qt : '');
-    if (!dateStr) continue;
-
-    const day = parseInt(dateStr.split('.')[0], 10);
-    if (!Number.isFinite(day) || day < 1 || day > 22) continue;
-
-    const rawStatus = String(r[17] || '').trim().toLowerCase();
+    const rawStatus = String(r.status || '').trim().toLowerCase();
     let priority = 'Warm';
     if (rawStatus === 'hot') priority = 'Hot';
     else if (rawStatus === 'cold') priority = 'Cold';
 
-    const address = String(r[1] || '').trim();
-    const place = String(r[2] || '').trim();
-    const contactPerson = String(r[9] || '').trim();
-    const phone = cleanPhone(r[10]);
-    const followUpBy = String(r[13] || '').trim();
+    const address = String(r.address || '').trim();
+    const place = String(r.place || '').trim();
+    const contactPerson = String(r.contactPerson || '').trim();
+    const phone = cleanPhone(r.phone);
+    const followUpBy = String(r.followUpBy || '').trim();
 
     const branchCode = mapBranchCode(place);
     const branch = branchByCode[branchCode] || branches[0];
@@ -117,7 +105,7 @@ async function run() {
     const leadNumber = `LD-${String(seq).padStart(2, '0')}`;
     seq++;
 
-    followUpDates.push(parseExcelDate(r[12]));
+    followUpDates.push(parseExcelDate(r.nextFollowUp));
 
     leadsToInsert.push({
       leadNumber,

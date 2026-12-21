@@ -1,0 +1,2992 @@
+[
+  {
+    "customerName": "S. Jasdev Singh",
+    "address": "C/o Gurudwara Sahib, VPO Kup Kalan",
+    "place": "Punjab",
+    "contactPerson": "S. Jasdev Singh",
+    "phone": 9781143000,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Pratap",
+    "address": "",
+    "place": "Faridabad",
+    "contactPerson": "Pratap",
+    "phone": 9911278342,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Sazad Alam",
+    "address": "Sonepat",
+    "place": "Haryana",
+    "contactPerson": "Sazad Alam",
+    "phone": 9068336928,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "Sumit",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Jai Babe Di Electrical",
+    "address": "VPO Cheemna, Jagraon",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Sukhwinder Singh",
+    "phone": 9855308845,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": ""
+  },
+  {
+    "customerName": "Dr. Manmeet Singh",
+    "address": "Pakhowal Road",
+    "place": "Ludhiana",
+    "contactPerson": "Dr. Manmeet Singh",
+    "phone": 9915000956,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "P.K.",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Mountains Valley Resort",
+    "address": "Dhanaulti",
+    "place": "Uttrakhand",
+    "contactPerson": "Mr. Prithvi Mohan",
+    "phone": 9999233007,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Joginder Electrical",
+    "address": "Kaithal",
+    "place": "Haryana",
+    "contactPerson": "Mr. Joginder Kumar",
+    "phone": 9255126859,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Sumit",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Grand Father Food Processing",
+    "address": "G.T. Road, Mehna, Moga",
+    "place": "Punjab",
+    "contactPerson": "Mr. Harpreet Plaha",
+    "phone": 9814100249,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": ""
+  },
+  {
+    "customerName": "Shree Shiv Mandir",
+    "address": "Dakoli",
+    "place": "Zirakpur",
+    "contactPerson": "Mr. Gurmit Singh",
+    "phone": 9815559343,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Vivek Sharma",
+    "address": "Mathura",
+    "place": "Uttar Pradesh",
+    "contactPerson": "Vivek Sharma",
+    "phone": 9997888641,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Parveen Singhal",
+    "address": "Raj Nagar",
+    "place": "Ghaziabad",
+    "contactPerson": "Parveen Singhal",
+    "phone": 7042595900,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Manjit Yadav",
+    "address": "",
+    "place": "Gurgaon",
+    "contactPerson": "Manjit Yadav",
+    "phone": 8053926120,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RG",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Mayank Tyagi",
+    "address": "",
+    "place": "Ghaziabad",
+    "contactPerson": "Mayank Tyagi",
+    "phone": 8587038696,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Baba Ghulam Shah Badshah Traders",
+    "address": "Bhanghai, Rajouri",
+    "place": "Jammu Kashmir",
+    "contactPerson": "Mr. Zaheer Abbas",
+    "phone": 9697299721,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "RNS",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Hemant",
+    "address": "Rishikesh",
+    "place": "Uttrakhand",
+    "contactPerson": "Hemant",
+    "phone": 9319936006,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Bright Enterprises",
+    "address": "",
+    "place": "Gurgaon",
+    "contactPerson": "",
+    "phone": 7988868354,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Devki Nandan",
+    "address": "747 Rabb Ji Wali Gali, Sardar Nagar, Moga",
+    "place": "Punjab",
+    "contactPerson": "Devki Nandan",
+    "phone": 9417030076,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Warm"
+  },
+  {
+    "customerName": "Mr. Javed Ahmed",
+    "address": "Kupwara",
+    "place": "Jammu Kashmir",
+    "contactPerson": "Javed Ahmed",
+    "phone": 9541639160,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "RNS",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Mukesh Sweets",
+    "address": "Dera Bassi",
+    "place": "Mohali",
+    "contactPerson": "Mr. Mukesh Kumar",
+    "phone": 9814957269,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Mukesh Aneja",
+    "address": "Panipat",
+    "place": "Haryana",
+    "contactPerson": "Mukesh Aneja",
+    "phone": 9996006011,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Sumit",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Parth Malhotra",
+    "address": "1620, Sector 13 & 17, Panipat-132103",
+    "place": "Haryana",
+    "contactPerson": "Parth Malhotra",
+    "phone": 7035600023,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Sumit",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Kotla Power House",
+    "address": "Anandpur Sahib",
+    "place": "Punjab",
+    "contactPerson": "Ms. Bhawna",
+    "phone": 9599183319,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Dr. B.S. Gill",
+    "address": "BRS Nagar",
+    "place": "Ludhiana",
+    "contactPerson": "Dr. B.S. Gill",
+    "phone": 9814027449,
+    "nextFollowUp": "09.02.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Sahil Power Generator",
+    "address": "",
+    "place": "Delhi",
+    "contactPerson": "Mr. Sant Lal",
+    "phone": 9212204200,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Maple Hill Outsourcing Services",
+    "address": "1722, Sector-82",
+    "place": "Mohali",
+    "contactPerson": "Mr. Barinder Singh",
+    "phone": 7347438580,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Nitin",
+    "address": "Narela",
+    "place": "Delhi",
+    "contactPerson": "Nitin",
+    "phone": 9873969676,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Dr. Anil Chahal",
+    "address": "Gohana",
+    "place": "Haryana",
+    "contactPerson": "Dr. Anil Chahal",
+    "phone": 9416558483,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Sumit",
+    "status": ""
+  },
+  {
+    "customerName": "M/S RS Construction",
+    "address": "Rohtak",
+    "place": "Haryana",
+    "contactPerson": "Mr. Rahul",
+    "phone": 7238007100,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Sumit",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Sant Forging Ind.",
+    "address": "St. No. 13, Dashmesh Nagar",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Harbans Singh",
+    "phone": 9216569969,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S R3M Ventures P. Ltd.",
+    "address": "Ground Floor, Industrial Shed, Jagatpura-Kandala Road, Jagatpura",
+    "place": "Mohali",
+    "contactPerson": "Mr. Manoj Kumar Arora",
+    "phone": 9814182821,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Rishi Kant Garg",
+    "address": "Sector-15",
+    "place": "Faridabad",
+    "contactPerson": "Rishi Kant Garg",
+    "phone": 9810146173,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Dr. Sandeep Bhardwaj",
+    "address": "H. No. 292, Tribune Society, 'Kansal'",
+    "place": "Chandigarh",
+    "contactPerson": "Dr. Sandeep Bhardwaj",
+    "phone": 9888013520,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Rajesh Goyal",
+    "address": "(Matru Ticky Wala) Sukhna Lake",
+    "place": "Chandigarh",
+    "contactPerson": "Rajesh Goyal",
+    "phone": 9988654333,
+    "nextFollowUp": "23.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Ms. Aastha",
+    "address": "C323, Defence Colony",
+    "place": "Delhi",
+    "contactPerson": "Ms. Aastha",
+    "phone": 9999208114,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Ujjwal Switchgear Inc.",
+    "address": "26F Industrial Area NIT",
+    "place": "Faridabad",
+    "contactPerson": "Mr. Ujjwal Ahuja",
+    "phone": 9818607660,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Hitendra",
+    "address": "Baroda",
+    "place": "Gujarat",
+    "contactPerson": "Hitendra",
+    "phone": 9265254712,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Vinod Contractor",
+    "address": "Narwana",
+    "place": "Haryana",
+    "contactPerson": "Mr. Vinod Saini",
+    "phone": 9991828000,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "Sumit",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Bhavya Super Store",
+    "address": "Jind",
+    "place": "Haryana",
+    "contactPerson": "Mr. Rohit",
+    "phone": 9253364838,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "Sumit",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Ramesh Kumar",
+    "address": "",
+    "place": "Faridabad",
+    "contactPerson": "Ramesh Kumar",
+    "phone": 9810393336,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Puneet Malhotra",
+    "address": "Sector-17",
+    "place": "Gurgaon",
+    "contactPerson": "Puneet Malhotra",
+    "phone": 9999559071,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Indra Hospital",
+    "address": "Machhiwara",
+    "place": "Punjab",
+    "contactPerson": "Dr. Lavish Aggarwal",
+    "phone": 7529033193,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Leela Dye House",
+    "address": "",
+    "place": "Amritsar",
+    "contactPerson": "",
+    "phone": 9592094235,
+    "nextFollowUp": "14.12.26",
+    "followUpBy": "Seth Sir",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Chandan",
+    "address": "",
+    "place": "Ludhiana",
+    "contactPerson": "Chandan",
+    "phone": 9803279390,
+    "nextFollowUp": "21.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Dayakrishan Ji",
+    "address": "Sector-126",
+    "place": "Noida",
+    "contactPerson": "Dayakrishan",
+    "phone": 9871362324,
+    "nextFollowUp": "14.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Tarun Butani",
+    "address": "",
+    "place": "Delhi",
+    "contactPerson": "Tarun Butani",
+    "phone": 9810106198,
+    "nextFollowUp": "14.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Mohit",
+    "address": "DLF Phase-3",
+    "place": "Gurugram",
+    "contactPerson": "Mohit",
+    "phone": 9999970994,
+    "nextFollowUp": "14.12.26",
+    "followUpBy": "RG",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Sudhir",
+    "address": "Janakpuri",
+    "place": "Delhi",
+    "contactPerson": "Sudhir",
+    "phone": 9810400588,
+    "nextFollowUp": "14.12.26",
+    "followUpBy": "RG",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Deepak Parbhakar",
+    "address": "304 H, South City",
+    "place": "Ludhiana",
+    "contactPerson": "Deepak Parbhakar",
+    "phone": 9815180004,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Surendra Singh",
+    "address": "Ganganagar",
+    "place": "Rajasthan",
+    "contactPerson": "Surendra Singh",
+    "phone": 7889728628,
+    "nextFollowUp": "12.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Surender Singh",
+    "address": "980, Opposite Lovely Sweets",
+    "place": "Ludhiana",
+    "contactPerson": "Surender Singh",
+    "phone": 9872990648,
+    "nextFollowUp": "21.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Fortem Townsquare",
+    "address": "Dugri Road, D-Block, Atam Nagar, Model Town",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Rajiv Sharma",
+    "phone": 9915511666,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S CBG Park Private Limited",
+    "address": "Ground Floor, 69/6 A, Kirti Nagar, Najafgarh Road Industrial Area, New Delhi-110015",
+    "place": "Delhi",
+    "contactPerson": "Mr. Umesh Ji",
+    "phone": 9405518648,
+    "nextFollowUp": "11.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Chawla Cloth House",
+    "address": "Gill Road, Janta Nagar Near Shiv Shakti Mandir",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Jitesh Kumar",
+    "phone": 9878040850,
+    "nextFollowUp": "04.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S RS Engineering Works",
+    "address": "Plot No. 116, Harfala Road, Sikri",
+    "place": "Faridabad",
+    "contactPerson": "",
+    "phone": 9999228315,
+    "nextFollowUp": "11.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Gautam Sharma",
+    "address": "Alipur, North Delhi",
+    "place": "Delhi",
+    "contactPerson": "Gautam Sharma",
+    "phone": 9582846287,
+    "nextFollowUp": "11.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Amandeep Singh",
+    "address": "Jandiala Guru, Opp. Haveli",
+    "place": "Amritsar",
+    "contactPerson": "Amandeep Singh",
+    "phone": 9065000031,
+    "nextFollowUp": "14.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Kunal Bhushan",
+    "address": "Srinagar",
+    "place": "Jammu Kashmir",
+    "contactPerson": "Kunal Bhushan",
+    "phone": 8882160368,
+    "nextFollowUp": "10.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "Arya School",
+    "address": "Phillaur",
+    "place": "Punjab",
+    "contactPerson": "Mr. Ahuja",
+    "phone": 9814294491,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S J.T. Industries",
+    "address": "49/34, Daba Road, Kabir Nagar",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Tejpal Singh Walia",
+    "phone": 9814000221,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Ishan Ahuja",
+    "address": "A-26/2, Golf Course Road, DLF City Phase-1",
+    "place": "Gurgaon",
+    "contactPerson": "Ishan Ahuja",
+    "phone": 9999470503,
+    "nextFollowUp": "10.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Kanwar Singh",
+    "address": "H. No. 240, Kacha Dosanjh Road, Moga",
+    "place": "Punjab",
+    "contactPerson": "Kanwar Singh",
+    "phone": 9592990047,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Ashok",
+    "address": "A 26/2, DLF Phase-1",
+    "place": "Gurgaon",
+    "contactPerson": "Ashok",
+    "phone": "",
+    "nextFollowUp": "10.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Arjun Kasrija",
+    "address": "Muktsar",
+    "place": "Punjab",
+    "contactPerson": "Arjun Kasrija",
+    "phone": 9779430124,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Parminder Singh",
+    "address": "Village Paragpur, Dera Bassi",
+    "place": "Mohali",
+    "contactPerson": "Parminder Singh",
+    "phone": 9814798488,
+    "nextFollowUp": "28.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Ajay Kumar",
+    "address": "Neelam Chowk",
+    "place": "Faridabad",
+    "contactPerson": "Ajay Kumar",
+    "phone": 9871895224,
+    "nextFollowUp": "09.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Hardik Kapoor",
+    "address": "",
+    "place": "Faridabad",
+    "contactPerson": "Hardik Kapoor",
+    "phone": 9818368342,
+    "nextFollowUp": "09.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Panesar B.K.O.",
+    "address": "Village Mansura",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Pritpal Singh Panesar",
+    "phone": 7030700001,
+    "nextFollowUp": "21.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. BS Ramela",
+    "address": "Chanakpuri",
+    "place": "Delhi",
+    "contactPerson": "BS Ramela",
+    "phone": 9717490039,
+    "nextFollowUp": "09.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Rakesh Rawat",
+    "address": "Ramnagar",
+    "place": "Uttrakhand",
+    "contactPerson": "Rakesh Rawat",
+    "phone": 7060168074,
+    "nextFollowUp": "09.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Ritik Thakur",
+    "address": "Mathura",
+    "place": "Uttar Pradesh",
+    "contactPerson": "Ritik Thakur",
+    "phone": 9837954312,
+    "nextFollowUp": "09.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Infinity Salon",
+    "address": "Opp. Shiv Murti, Main Highway, Dasuya",
+    "place": "Hoshiarpur",
+    "contactPerson": "Mr. Paramveer Singh Ghuman",
+    "phone": 9869775555,
+    "nextFollowUp": "16.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S S.N. Paper Mills Pvt. Ltd.",
+    "address": "Vill. Mannewal Near Mega Food Park, Ladhowal",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. G.S. Gill",
+    "phone": 9216241681,
+    "nextFollowUp": "22.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Taj Rice Ind.",
+    "address": "",
+    "place": "Mohali",
+    "contactPerson": "Mr. Aman",
+    "phone": 8260000086,
+    "nextFollowUp": "26.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Jatin Industries",
+    "address": "VPO-Rohad, Bahadurgarh Near Sheetal Strip, Ma Sarsinsa Steels Pvt. Ltd., Jasaur Kheri Road, Rohad, Jhajjar",
+    "place": "Haryana",
+    "contactPerson": "Mr. Rajbir Singh",
+    "phone": 9813044791,
+    "nextFollowUp": "08.12.26",
+    "followUpBy": "Sumit",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Conveyor Systems",
+    "address": "Dera Bassi",
+    "place": "Mohali",
+    "contactPerson": "Mr. Onkar Singh Wadhawan",
+    "phone": 9988092919,
+    "nextFollowUp": "10.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Kawaljit Singh",
+    "address": "E-8, Alpha City, G.T. Road",
+    "place": "Amritsar",
+    "contactPerson": "Kawaljeet Singh",
+    "phone": 9888004721,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Sangwan Fabrication",
+    "address": "Bahadurgarh",
+    "place": "Haryana",
+    "contactPerson": "Mr. Vinod Kumari",
+    "phone": 9991115474,
+    "nextFollowUp": "08.12.26",
+    "followUpBy": "Sumit",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Sanjay",
+    "address": "",
+    "place": "Gurgaon",
+    "contactPerson": "Sanjay",
+    "phone": 9217733075,
+    "nextFollowUp": "08.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Rajan Sports Wear",
+    "address": "Mandir Wali Gali, Prem Colony, Near Kuku Export, Rahon Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Charanjit Singh",
+    "phone": 9814038646,
+    "nextFollowUp": "25.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Shalini Electrical Engineers",
+    "address": "",
+    "place": "Gurugram",
+    "contactPerson": "Mr. Dheeraj",
+    "phone": 9560671757,
+    "nextFollowUp": "08.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Sanjeev",
+    "address": "New Delhi",
+    "place": "Delhi",
+    "contactPerson": "Sanjeev",
+    "phone": 9212681300,
+    "nextFollowUp": "08.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "M/S JP Resorts",
+    "address": "Ambala",
+    "place": "Haryana",
+    "contactPerson": "Mr. Ranjit Singh",
+    "phone": 8708820543,
+    "nextFollowUp": "08.12.26",
+    "followUpBy": "RG",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Dev Bhardwaj",
+    "address": "Patiala",
+    "place": "Punjab",
+    "contactPerson": "Dev Bhardwaj",
+    "phone": 8558010577,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Sandeep Saini",
+    "address": "Jaipuria Complex, VIP Road",
+    "place": "Zirakpur",
+    "contactPerson": "Sandeep Saini",
+    "phone": 9001511748,
+    "nextFollowUp": "24.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Naresh Sehdev",
+    "address": "1146, Fortune City, Chandigarh Road",
+    "place": "Ludhiana",
+    "contactPerson": "Naresh Sehdev",
+    "phone": 9910041361,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Rohit Badyal",
+    "address": "Kathua",
+    "place": "Jammu Kashmir",
+    "contactPerson": "Rohit Badyal",
+    "phone": 9070685464,
+    "nextFollowUp": "15.01.27",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Harman Sandhu",
+    "address": "Village Dunia Sandhu, Qadian",
+    "place": "Punjab",
+    "contactPerson": "Harman Sandhu",
+    "phone": 8437886465,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Dr. Madhukar",
+    "address": "B' Block, Canal View, Sangowal Road",
+    "place": "Ludhiana",
+    "contactPerson": "Dr. Madhukar",
+    "phone": 8968191111,
+    "nextFollowUp": "07.01.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Bhagawat Sahu",
+    "address": "",
+    "place": "Chhattisgarh",
+    "contactPerson": "Bhagawat Sahu",
+    "phone": 9340503939,
+    "nextFollowUp": "05.12.26",
+    "followUpBy": "RG",
+    "status": ""
+  },
+  {
+    "customerName": "M/S SKD Industries",
+    "address": "Agra",
+    "place": "Uttar Pradesh",
+    "contactPerson": "Mr. Amit Gupta",
+    "phone": 7464849406,
+    "nextFollowUp": "05.12.26",
+    "followUpBy": "Sumit",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Shiva Mittal",
+    "address": "Mathura",
+    "place": "Uttar Pradesh",
+    "contactPerson": "Shiva Mittal",
+    "phone": 7017773634,
+    "nextFollowUp": "05.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Mohin Khan",
+    "address": "Kosi",
+    "place": "Faridabad",
+    "contactPerson": "Mohin Khan",
+    "phone": 9350953075,
+    "nextFollowUp": "05.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Iklakh Khan",
+    "address": "Dadri",
+    "place": "Uttar Pradesh",
+    "contactPerson": "Iklakh Khan",
+    "phone": 9811218192,
+    "nextFollowUp": "05.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Raghav Resort",
+    "address": "Anand Nagar Bohri, Talab Tillu, Jammu",
+    "place": "Jammu Kashmir",
+    "contactPerson": "Mr. Raghav",
+    "phone": 6006240733,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S N.K. Products",
+    "address": "Janta Nagar",
+    "place": "Ludhiana",
+    "contactPerson": "",
+    "phone": 9872500405,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Karak Insta Foods Pvt. Ltd.",
+    "address": "Nanapura, Pilol, Near NTC College, Savli, Vadodara",
+    "place": "Gujarat",
+    "contactPerson": "",
+    "phone": "7802844789 7093116904",
+    "nextFollowUp": "04.12.26",
+    "followUpBy": "RG",
+    "status": ""
+  },
+  {
+    "customerName": "M/S N.D. Steel Ind.",
+    "address": "Giaspura",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Sonu Sohi",
+    "phone": 9041672903,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Jasbir Singh Sokhi",
+    "address": "185, New PB Mata Nagar, Jawaddi",
+    "place": "Ludhiana",
+    "contactPerson": "Jasbir Singh Sokhi",
+    "phone": 9781601718,
+    "nextFollowUp": "24.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Sahil Power Generator",
+    "address": "",
+    "place": "Delhi",
+    "contactPerson": "Mr. Sant Lal",
+    "phone": 9212204200,
+    "nextFollowUp": "04.12.26",
+    "followUpBy": "Amritanshu",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Mukul",
+    "address": "Shop No. 2, Dashmesh Nagar, Near Makkar Tent House, Ayali Khurd, South City",
+    "place": "Ludhiana",
+    "contactPerson": "Mukul",
+    "phone": 9855195619,
+    "nextFollowUp": "21.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Keeon India",
+    "address": "Jammu",
+    "place": "Jammu Kashmir",
+    "contactPerson": "Mr. Raina",
+    "phone": 9419147184,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "O/O The Executive Engineer",
+    "address": "O & M Cell Municipal Corporation Zone B",
+    "place": "Ludhiana",
+    "contactPerson": "",
+    "phone": "",
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Mohit Pawar",
+    "address": "H. No. 447, Sector-14",
+    "place": "Chandigarh",
+    "contactPerson": "Mohit Pawar",
+    "phone": "9779757559 9780445081",
+    "nextFollowUp": "26.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Mission Fitness Gym",
+    "address": "Palm City, Kohara",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Lucky",
+    "phone": 9815100864,
+    "nextFollowUp": "24.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "The Officer Incharge Air Force School",
+    "address": "Halwara",
+    "place": "Ludhiana",
+    "contactPerson": "",
+    "phone": "",
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Warm"
+  },
+  {
+    "customerName": "Mr. Arun Sharma",
+    "address": "Sector-44",
+    "place": "Noida",
+    "contactPerson": "Arun Sharma",
+    "phone": 9711299452,
+    "nextFollowUp": "02.12.26",
+    "followUpBy": "Prabhakar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Ajay Garg",
+    "address": "151, Sector-82",
+    "place": "Mohali",
+    "contactPerson": "Ajay Garg",
+    "phone": 9876022399,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Pramit Pharmaceutical Ind. LLP",
+    "address": "Patiala",
+    "place": "Punjab",
+    "contactPerson": "Mr. Mitesh Goyal",
+    "phone": 7973646588,
+    "nextFollowUp": "22.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Daljit Electric Works",
+    "address": "Baba Banda Singh Bahadur Colony, Barnala Road, Sangrur",
+    "place": "Punjab",
+    "contactPerson": "Mr. Daljit Singh",
+    "phone": 9876702804,
+    "nextFollowUp": "23.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Gurudwara Miri Piri",
+    "address": "Village Mangwal, Tehsil & Distt. Sangrur",
+    "place": "Punjab",
+    "contactPerson": "Mr. Rahul",
+    "phone": 9780048787,
+    "nextFollowUp": "30.11.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Udai Filling Station",
+    "address": "Malout-Ganganagar Road, Sitto Gunno",
+    "place": "Punjab",
+    "contactPerson": "Mr. Ramesh Kumar",
+    "phone": 9914099675,
+    "nextFollowUp": "22.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Ranjit Gill",
+    "address": "Manawala, Tarn Taran Road",
+    "place": "Amritsar",
+    "contactPerson": "Ranjit Gill",
+    "phone": 9877717697,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Devki Nandan",
+    "address": "747 Rabb Ji Wali Gali, Sardar Nagar, Moga",
+    "place": "Punjab",
+    "contactPerson": "Devki Nandan",
+    "phone": 9417030076,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Warm"
+  },
+  {
+    "customerName": "Mr. Lovepreet Singh",
+    "address": "Near Atam Vallabh School, Bathinda Road, Sunam",
+    "place": "Punjab",
+    "contactPerson": "Lovepreet Singh",
+    "phone": 9814313360,
+    "nextFollowUp": "07.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S A For Fitness",
+    "address": "90, Model Gram",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Ajay",
+    "phone": 9915115550,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S JCC Engineers Pvt. Ltd.",
+    "address": "Raghunath Market Near Telephone Exchange, Kalimata Mandir Road, Pathankot",
+    "place": "Punjab",
+    "contactPerson": "Mr. Jatinder Bansal",
+    "phone": 9814958980,
+    "nextFollowUp": "22.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Warm"
+  },
+  {
+    "customerName": "M/S Juck Buzz Garment House Pvt. Ltd.",
+    "address": "Plot NO. 95, Lehri Nagar, Mundian Khurd",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Sahil Sharma",
+    "phone": 9023660832,
+    "nextFollowUp": "09.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S A.G. Agro Industries",
+    "address": "Near Taj Palace, Alamgir",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Ankit Goyal",
+    "phone": 9914346290,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S S.S. International",
+    "address": "Kailash Nagar, Rahon Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Prince Garg",
+    "phone": 9417229559,
+    "nextFollowUp": "06.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Dr. Shadi Lal",
+    "address": "Ganguwal, Anandpur Sahib",
+    "place": "Punjab",
+    "contactPerson": "Dr. Suraj",
+    "phone": 8968925832,
+    "nextFollowUp": "21.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Sahib Army Store",
+    "address": "Harcharan Nagar Near Samrala Chowk",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Pawan Preet",
+    "phone": 9914405716,
+    "nextFollowUp": "31.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Vishal Khosla",
+    "address": "Plot No. 14 Near Sai Mandir, Main Hambran Road",
+    "place": "Ludhiana",
+    "contactPerson": "Vishal Khosla",
+    "phone": 9815701010,
+    "nextFollowUp": "25.03.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S G.M. Khan & Sons",
+    "address": "Red Cross Road, Srinagar",
+    "place": "Jammu Kashmir",
+    "contactPerson": "Mr. Manzoor",
+    "phone": 9419007282,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Gunraj Tools",
+    "address": "",
+    "place": "Jalandhar",
+    "contactPerson": "Mr. Sanjeev Nagpal",
+    "phone": 9876142621,
+    "nextFollowUp": "07.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Ishar Gears",
+    "address": "Daba Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Krishnet Singh",
+    "phone": 9478385355,
+    "nextFollowUp": "15.01.27",
+    "followUpBy": "Seth Sir",
+    "status": "Warm"
+  },
+  {
+    "customerName": "The Principal            School Of Eminence",
+    "address": "Sekhewal",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Naresh Kumar",
+    "phone": 9855590929,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S The Samita Grand",
+    "address": "Village Simsa, Manali",
+    "place": "Himachal Pradesh",
+    "contactPerson": "Mr. Santosh Sharma",
+    "phone": 9418494545,
+    "nextFollowUp": "28.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Ajit Singh Malhotra And Sons",
+    "address": "Jandiala Guru",
+    "place": "Amritsar",
+    "contactPerson": "Mr. Amandeep Singh",
+    "phone": 9065000031,
+    "nextFollowUp": "14.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Setia Dairy & Sweets",
+    "address": "Border Road, Opp. M.R. Government College, Fazilka",
+    "place": "Punjab",
+    "contactPerson": "Mr. Sudhir Setia",
+    "phone": 7009702500,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Sahib Army Store",
+    "address": "Harcharan Nagar Near Samrala Chowk",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Pawan Preet",
+    "phone": 9914405716,
+    "nextFollowUp": "31.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Sharandeep Singh",
+    "address": "S/O Jagtar Singh, VPO Togawal, Distt. Sangrur",
+    "place": "Punjab",
+    "contactPerson": "Mr. Jagtar Singh",
+    "phone": 9768893000,
+    "nextFollowUp": "23.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Hotel Naman",
+    "address": "Airport Road",
+    "place": "Amritsar",
+    "contactPerson": "Mr. Kunal",
+    "phone": 6284666717,
+    "nextFollowUp": "15.01.27",
+    "followUpBy": "Ajay Amritsar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Jaspal Singh",
+    "address": "285-B, BRS Nagar",
+    "place": "Ludhiana",
+    "contactPerson": "Jaspal Singh",
+    "phone": 7986515726,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Taj Resorts",
+    "address": "Village Sarinh, Gill Road Near Gurudwara Alamgir",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Paramjit Singh Nittu",
+    "phone": 9814537904,
+    "nextFollowUp": "31.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Paul Tent Industries",
+    "address": "536/A, Sector-52, Industrial Area-C, Dhandari Kalan",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Narvinder Singh Kalra",
+    "phone": 9814027060,
+    "nextFollowUp": "20.03.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Paul Tent Industries",
+    "address": "536/A, Sector-52, Industrial Area-C, Dhandari Kalan",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Narvinder Singh Kalra",
+    "phone": 9814027060,
+    "nextFollowUp": "20.03.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Malhotra Plyboards Pvt. Ltd.",
+    "address": "G.T. Road, Dinanagar, Gurdaspur",
+    "place": "Punjab",
+    "contactPerson": "Mr. Karamjot Matharoo",
+    "phone": 9988516104,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": ""
+  },
+  {
+    "customerName": "Dr. Sapan Bhardwaj",
+    "address": "Dhandra Road, Dugri",
+    "place": "Ludhiana",
+    "contactPerson": "Dr. Sapan Bhardwaj",
+    "phone": 9914243665,
+    "nextFollowUp": "22.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S JCC Engineers Pvt. Ltd.",
+    "address": "Raghunath Market Near Telephone Exchange, Kalimata Mandir Road, Pathankot",
+    "place": "Punjab",
+    "contactPerson": "Mr. Jatinder Bansal",
+    "phone": 9814958980,
+    "nextFollowUp": "22.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Warm"
+  },
+  {
+    "customerName": "M/S Aggarwal Hospital",
+    "address": "Nehru Park Road, Moga",
+    "place": "Punjab",
+    "contactPerson": "Dr. Neeraj Garg",
+    "phone": 9478301501,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Jaswinder Singh",
+    "address": "Pathankot",
+    "place": "Punjab",
+    "contactPerson": "Jaswinder Singh",
+    "phone": 6280276670,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": ""
+  },
+  {
+    "customerName": "M/S Daljit Electric Works",
+    "address": "Baba Banda Singh Bahadur Colony, Barnala Road, Sangrur",
+    "place": "Punjab",
+    "contactPerson": "Mr. Daljit Singh",
+    "phone": 9876702804,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S K9 Productions",
+    "address": "SAS Nagar",
+    "place": "Mohali",
+    "contactPerson": "Mr. Karan",
+    "phone": 9877524322,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Ganpati Trading Company",
+    "address": "Kangra",
+    "place": "Himachal Pradesh",
+    "contactPerson": "Mr. Ayush Mahajan",
+    "phone": 7018322663,
+    "nextFollowUp": "24.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Aan India",
+    "address": "G.T. Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Gaurav Sharma",
+    "phone": 9872108000,
+    "nextFollowUp": "27.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Manpartap Singh",
+    "address": "Sector-86, Kothi No. 344, Preet City, SAS Nagar",
+    "place": "Mohali",
+    "contactPerson": "Manpartap Singh",
+    "phone": 9855910000,
+    "nextFollowUp": "23.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Vishvkarma Diesel",
+    "address": "",
+    "place": "Jalandhar",
+    "contactPerson": "Mr. Shaminder Sharma",
+    "phone": 9803524973,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Simranharjagjeet Singh",
+    "address": "New Chandigarh",
+    "place": "Chandigarh",
+    "contactPerson": "Simranharjagjeet Singh",
+    "phone": 6284275118,
+    "nextFollowUp": "26.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Eurodec Paints",
+    "address": "Village Bija, Tehsil Khanna",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Amandeep Singh",
+    "phone": 9878517017,
+    "nextFollowUp": "22.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S G.M. Concrete Bricks",
+    "address": "VPO Katani Kalan",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Amandeep Singh",
+    "phone": 9463566710,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Shakti Power Solutions Pvt. Ltd.",
+    "address": "15, Pandori, Warraich Indl. Area, Majitha Road",
+    "place": "Amritsar",
+    "contactPerson": "Mr. Puneet Oberoi",
+    "phone": 9216811111,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S DDIPL",
+    "address": "",
+    "place": "Delhi",
+    "contactPerson": "Mr. Arman Dahia",
+    "phone": 8813888825,
+    "nextFollowUp": "24.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Gurudwara Gurparkash Sahib",
+    "address": "Luxmi Nagar, Jassian Road, Near Baba Balak Nath Mandir, Haibowal Kalan",
+    "place": "Ludhiana",
+    "contactPerson": "S. Bhagwant Singh Bedi",
+    "phone": 9417221817,
+    "nextFollowUp": "26.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S ARVS Agencies",
+    "address": "Akash Nagar, Jalandhar Bye Pass",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Varun Molri",
+    "phone": 9779743983,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Bajgude Mandap",
+    "address": "Near Eklingeshwar Mandir, Solapur-Dhule Highway, Padalsingi, Beed",
+    "place": "Maharashtra",
+    "contactPerson": "Mr. Ritesh Bajgude",
+    "phone": 9763433035,
+    "nextFollowUp": "05.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Shivam Gupta",
+    "address": "2863, Gurdev Nagar",
+    "place": "Ludhiana",
+    "contactPerson": "Shivam Gupta",
+    "phone": 9417026426,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Kapil",
+    "address": "Village Mushedpur, Farrukhnagar",
+    "place": "Gurgaon",
+    "contactPerson": "Kapil",
+    "phone": 8930762991,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Shiv Durga Mandir",
+    "address": "Mandir Road, Khamano, Fatehgarh Sahib",
+    "place": "Punjab",
+    "contactPerson": "Mr. Naresh Kumar",
+    "phone": 9814184578,
+    "nextFollowUp": "09.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Forte Window Systems Pvt. Ltd.",
+    "address": "8, Sector-82, JLPL",
+    "place": "Mohali",
+    "contactPerson": "Mr. Avnish Khosla",
+    "phone": 9878080770,
+    "nextFollowUp": "07.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Melina Collection",
+    "address": "Dhuri, Sangrur",
+    "place": "Punjab",
+    "contactPerson": "Mr. Narinder Jindal",
+    "phone": 9779811311,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Durlabh Estates Private Limited",
+    "address": "SCO 36, Pocket 1, Mani Majra",
+    "place": "Chandigarh",
+    "contactPerson": "Mr. Jaiwant Kang",
+    "phone": 9815120001,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Hot"
+  },
+  {
+    "customerName": "M/S Fabrizen Globale",
+    "address": "Industrial Area, Phagwara",
+    "place": "Punjab",
+    "contactPerson": "Mr. Yashvir Singh",
+    "phone": 7888749322,
+    "nextFollowUp": "07.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Opulenza Pvt. Ltd.",
+    "address": "Khasra No. 421, Giri Estate, Sector-4, Parwanoo, District Solan",
+    "place": "Himachal Pradesh",
+    "contactPerson": "Mr. G.K. Singh",
+    "phone": 9877794042,
+    "nextFollowUp": "23.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Osahen Hospitality",
+    "address": "G.T. Road, Ram Talai",
+    "place": "Amritsar",
+    "contactPerson": "Mr. Jaskaran Osahen",
+    "phone": 9988047048,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Dr. Shadi Lal",
+    "address": "Ganguwal, Anandpur Sahib",
+    "place": "Punjab",
+    "contactPerson": "Dr. Suraj",
+    "phone": 8968925832,
+    "nextFollowUp": "21.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Manjeet Singh",
+    "address": "Village Kutbewal Gujjran, Near Ladowal",
+    "place": "Ludhiana",
+    "contactPerson": "Manjeet Singh",
+    "phone": 9815951063,
+    "nextFollowUp": "04.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Manpreet Bajwa",
+    "address": "Patiala",
+    "place": "Punjab",
+    "contactPerson": "Manpreet Bajwa",
+    "phone": 8427686102,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Amit Traders",
+    "address": "Sirhind Bye Pass, Morinda",
+    "place": "Punjab",
+    "contactPerson": "Mr. Amit",
+    "phone": 9877370826,
+    "nextFollowUp": "10.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Mamta Super Speciality Hospital",
+    "address": "Malerkotla Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Harkamal Singh",
+    "phone": 9115000026,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S DPM Beverage",
+    "address": "Ayodhya",
+    "place": "Uttar Pradesh",
+    "contactPerson": "Mr. Parth Talwar",
+    "phone": 9815520199,
+    "nextFollowUp": "16.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Makwana Yuvraj Singh Prahlad Singh",
+    "address": "Javanpura, Himmatnagar",
+    "place": "Gujarat",
+    "contactPerson": "Mr. Yuvi Rajput",
+    "phone": 6355186540,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Pathfinder Engineers P. Ltd.",
+    "address": "C-161, Industrial Area, Focal Point, Phase-8 B",
+    "place": "Mohali",
+    "contactPerson": "Mr. Jaiwant Kang",
+    "phone": 9815120001,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Hot"
+  },
+  {
+    "customerName": "M/S Sagar Motors. Sagar House",
+    "address": "Nanded Road, Latour Nanded",
+    "place": "Maharashtra",
+    "contactPerson": "Mr. Manohar Kore",
+    "phone": 9049011111,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Nitin Mahajan",
+    "address": "Anandpur Road, Pathankot",
+    "place": "Punjab",
+    "contactPerson": "Nitin Mahajan",
+    "phone": 8699222739,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Kamal Goel",
+    "address": "",
+    "place": "Mohali",
+    "contactPerson": "Kamal Goel",
+    "phone": 9619162966,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mrs. Neenu Sekhon",
+    "address": "",
+    "place": "Mohali",
+    "contactPerson": "Mr. B.S. Sekhon",
+    "phone": 8437730008,
+    "nextFollowUp": "16.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Ashish Vij",
+    "address": "Gol Market Near DCM School, Jamalpur",
+    "place": "Ludhiana",
+    "contactPerson": "Ashish Vij",
+    "phone": 9814516024,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Sharv Trade Links",
+    "address": "Railway Road, Oberoi Complex, The Mall, Bathinda",
+    "place": "Punjab",
+    "contactPerson": "Mr. Ashok Kaushik",
+    "phone": 8283059888,
+    "nextFollowUp": "19.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Edu Planet",
+    "address": "B-I, 387, Kailash Cinema Road, Civil Lines",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Gaurav Chaudhary",
+    "phone": 9779587888,
+    "nextFollowUp": "16.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Jeet Mechanic Works",
+    "address": "Hospital Road, Railway Fatak, Vishkarma Colony, Nabha, Patiala",
+    "place": "Punjab",
+    "contactPerson": "Mr. Rajinder Singh",
+    "phone": 9855602002,
+    "nextFollowUp": "26.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Red Rose English Model School",
+    "address": "Sanour, Patiala",
+    "place": "Punjab",
+    "contactPerson": "Mr. Rahul",
+    "phone": 9065030000,
+    "nextFollowUp": "19.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Four H Industries",
+    "address": "68, Akash Vihar, B/s Guru Ram Dass Old Age Home, Sultanwind Vanal Road",
+    "place": "Amritsar",
+    "contactPerson": "Mr. Harmeet Singh",
+    "phone": 7696199338,
+    "nextFollowUp": "26.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Naveen Sanan",
+    "address": "Batala Road",
+    "place": "Amritsar",
+    "contactPerson": "Naveen Sanan",
+    "phone": 9780123657,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Vivek Bhandari",
+    "address": "",
+    "place": "Chandigarh",
+    "contactPerson": "Vivek Bhandari",
+    "phone": 9814422555,
+    "nextFollowUp": "23.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. V.K. Chirag",
+    "address": "Kailash Nagar, Opp. Satsang Ghar",
+    "place": "Ludhiana",
+    "contactPerson": "V.K. Chirag",
+    "phone": 9855995177,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Warm"
+  },
+  {
+    "customerName": "M/S Tspark Management Pvt. Ltd.",
+    "address": "Patna",
+    "place": "Bihar",
+    "contactPerson": "Mr. Sanjay Kumar",
+    "phone": 9718597184,
+    "nextFollowUp": "24.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "MBKM Kaler International Public School",
+    "address": "Samadh Bhai, Moga",
+    "place": "Punjab",
+    "contactPerson": "Mr. Kulwant Maluka",
+    "phone": 9815966322,
+    "nextFollowUp": "20.03.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Tarun Gakhar",
+    "address": "",
+    "place": "Jalandhar",
+    "contactPerson": "Tarun Gakhar",
+    "phone": 9023756022,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Rahul Bansal",
+    "address": "VPO Gehri Booter, Dabwali Road, Bathinda",
+    "place": "Punjab",
+    "contactPerson": "Rahul Bansal",
+    "phone": 9815853255,
+    "nextFollowUp": "26.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Sumit Gogna",
+    "address": "H. No. 8377, St. No. 0, New Subhash Nagar, Basti Chowk",
+    "place": "Ludhiana",
+    "contactPerson": "Sumit Gogna",
+    "phone": 7087777843,
+    "nextFollowUp": "15.01.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Sonu Bhalla",
+    "address": "Chandigarh Road, Nawan Shahr",
+    "place": "Punjab",
+    "contactPerson": "Sonu Bhalla",
+    "phone": 8146326611,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Sohal Bone & Joint Hospital",
+    "address": "Batala",
+    "place": "Punjab",
+    "contactPerson": "Dr. Vikram Singh Sohal",
+    "phone": 9815606058,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Atin Garg",
+    "address": "H. No. 1575, Sector-39, Chandigarh Road",
+    "place": "Ludhiana",
+    "contactPerson": "Atin Garg",
+    "phone": 9855596789,
+    "nextFollowUp": "15.03.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Orient Public School",
+    "address": "",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Shubham",
+    "phone": 7814790032,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Inderjit Marwaha Autos Private Limited",
+    "address": "G.T. Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Rajeev Kumar",
+    "phone": 9592500524,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Hot"
+  },
+  {
+    "customerName": "Mr. Vipin Kumar",
+    "address": "Pur Velly, Talwara",
+    "place": "Hoshiarpur",
+    "contactPerson": "Vipin Kumar",
+    "phone": 9478688206,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Hoshin Budha",
+    "address": "Makhu, Ferozepur",
+    "place": "Punjab",
+    "contactPerson": "Hoshin Budha",
+    "phone": 9815767618,
+    "nextFollowUp": "15.01.27",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Dhimu Waghamore",
+    "address": "Nasalapurwala",
+    "place": "Karnataka",
+    "contactPerson": "Dhimu Waghamore",
+    "phone": 9686554135,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Mantoshree Films Dhar Pakad",
+    "address": "Osmanabad",
+    "place": "Maharashtra",
+    "contactPerson": "",
+    "phone": 8600335999,
+    "nextFollowUp": "08.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Sahi Castle",
+    "address": "Tanda Road",
+    "place": "Hoshiarpur",
+    "contactPerson": "Mr. Ajaypal Singh",
+    "phone": 9877700046,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Ankit Gujjar",
+    "address": "3253, Block-D, Aero City",
+    "place": "Mohali",
+    "contactPerson": "Ankit Gujjar",
+    "phone": 9779901693,
+    "nextFollowUp": "31.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Jatinder Pal Singh",
+    "address": "B-XX-528-29, Civil Lines",
+    "place": "Ludhiana",
+    "contactPerson": "Jatinder Pal Singh",
+    "phone": 9876323988,
+    "nextFollowUp": "20.02.27",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Shree Radhe Traders",
+    "address": "Shop No.11, New IDH Market",
+    "place": "Amritsar",
+    "contactPerson": "Mr. Munish Mahajan",
+    "phone": 9217881433,
+    "nextFollowUp": "20.01.27",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Samridhi Fashion",
+    "address": "Near TVS Showroom, Chowk Basti Jodhewal",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Rohit Goyal",
+    "phone": 7973023796,
+    "nextFollowUp": "31.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Kanwar Singh",
+    "address": "H. No. 240, Kacha Dosanjh Road, Moga",
+    "place": "Punjab",
+    "contactPerson": "Kanwar Singh",
+    "phone": 9592990047,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "The Officer Incharge Air Force School",
+    "address": "Halwara",
+    "place": "Ludhiana",
+    "contactPerson": "",
+    "phone": "",
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Warm"
+  },
+  {
+    "customerName": "M/S Super Cremica Sweets",
+    "address": "Shop No. 2, Company Bagh Chowk",
+    "place": "Jalandhar",
+    "contactPerson": "Mr. Pulkit Bhandari",
+    "phone": 9700000063,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Ransher Singh",
+    "address": "Near Padiyana Road, Baba Bakala",
+    "place": "Amritsar",
+    "contactPerson": "Ransher Singh",
+    "phone": 9050788011,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Vmax Resorts",
+    "address": "",
+    "place": "Rupnagar",
+    "contactPerson": "Mr. Karan Kumar",
+    "phone": 9968787482,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Vogue Vibe Creations",
+    "address": "Village Mangat, Rahon Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Karan Bhalla",
+    "phone": 9855112822,
+    "nextFollowUp": "22.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S VMC Bath Concept",
+    "address": "Plot No. 61, Industrial Area, Phase-1",
+    "place": "Panchkula",
+    "contactPerson": "Mr. Vaneet Kumar",
+    "phone": 9877805310,
+    "nextFollowUp": "12.01.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Aggarwal Intrugen Pvt. Ltd.",
+    "address": "Dera Bassi",
+    "place": "Mohali",
+    "contactPerson": "Mr. Kavya Aggarwal",
+    "phone": 7973720019,
+    "nextFollowUp": "15.02.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Aggarwal Intrugen Pvt. Ltd.",
+    "address": "Dera Bassi",
+    "place": "Mohali",
+    "contactPerson": "Mr. Kavya Aggarwal",
+    "phone": 7973720019,
+    "nextFollowUp": "15.02.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Sai Air Con",
+    "address": "Ferozpur Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Manoj Modgil",
+    "phone": 9815034205,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Rajesh Kumar Jain",
+    "address": "Golden City, Ajnala Road",
+    "place": "Amritsar",
+    "contactPerson": "Mr. Raghav Jain",
+    "phone": 9815603863,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S J.T. Industries",
+    "address": "Daba Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Tejpal Singh Walia",
+    "phone": 9814000221,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Sarthak Verma",
+    "address": "Sector-123",
+    "place": "Mohali",
+    "contactPerson": "Sarthak Verma",
+    "phone": 7009221735,
+    "nextFollowUp": "26.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Jaggi Sweets",
+    "address": "Mata Modi Chowk, Sunam",
+    "place": "Punjab",
+    "contactPerson": "Dr. Amit Sharma",
+    "phone": 9501025470,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S S.S. International",
+    "address": "Kailash Nagar, Rahon Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Prince Garg",
+    "phone": 9417229559,
+    "nextFollowUp": "06.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Bawa Hospital",
+    "address": "Mansoorwal, Kapurthala",
+    "place": "Punjab",
+    "contactPerson": "Dr. Romit Bawa",
+    "phone": 9855446132,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Kalsi Engg Works",
+    "address": "Gill Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Harman Kalsi",
+    "phone": 9023241357,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Jai Ambe Industries",
+    "address": "Sua Road, Near Yuvraj Overseas, St No. 1 (left), Plot No. 5 (right), Kanganwal",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Amar Singh",
+    "phone": "9872847354 9464888290 9779052361",
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Suman Forgings",
+    "address": "Sahnewal",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Rinku                  Mr. Ankur Goyal",
+    "phone": "9815509626 9815726003",
+    "nextFollowUp": "31.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Shri Sideshwari Pith Dham Society (Regd.)",
+    "address": "5188-89/9, I/S Gate Khazana",
+    "place": "Amritsar",
+    "contactPerson": "Mr. Vikas Randev",
+    "phone": 7009006972,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Virat Enterprises",
+    "address": "",
+    "place": "Chandigarh",
+    "contactPerson": "Mr. Virender",
+    "phone": 9816067777,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Techno Solutions",
+    "address": "Nehru Shopping Complex, Lawrence Road",
+    "place": "Amritsar",
+    "contactPerson": "Mr. Munish Sachdeva",
+    "phone": 9872844062,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": ""
+  },
+  {
+    "customerName": "Mr. Avneesh Sharma",
+    "address": "Village Daad, Pakhowal Road",
+    "place": "Ludhiana",
+    "contactPerson": "Avneesh Sharma",
+    "phone": 7973473033,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Sanjeev Iron Store",
+    "address": "498, Industrial Area 'B'",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Sanjeev Goyal",
+    "phone": 9872421534,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S A.J. Products",
+    "address": "B/29/92/1 C, Oswal Agro Mills Compound, St. No. 2-1/2, Daba Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. N.S. Bhogal",
+    "phone": 9814101993,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S New R.V. Agro Chemicals",
+    "address": "Building No. 1, Lidhra, Amritsar Road",
+    "place": "Jalandhar",
+    "contactPerson": "Mr. Kuvam Bansal",
+    "phone": 6239208467,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Simranharjagjeet Singh",
+    "address": "New Chandigarh",
+    "place": "Chandigarh",
+    "contactPerson": "Simranharjagjeet Singh",
+    "phone": 6284275118,
+    "nextFollowUp": "26.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Ishinder Pal Singh",
+    "address": "SCO 87, Phase-I, Urban Estate, Dugri",
+    "place": "Ludhiana",
+    "contactPerson": "Ishinder Pal Singh",
+    "phone": 9915100426,
+    "nextFollowUp": "25.02.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Shiv Bikaner Sweets",
+    "address": "Opp. Bus Stand, Sunam",
+    "place": "Punjab",
+    "contactPerson": "Mr. Raju",
+    "phone": 9878011008,
+    "nextFollowUp": "23.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Ankush Thakur",
+    "address": "Una",
+    "place": "Himachal Pradesh",
+    "contactPerson": "Ankush Thakur",
+    "phone": 8872566955,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Army Public School",
+    "address": "Fazilka",
+    "place": "Punjab",
+    "contactPerson": "Mr. Gurvinder Singh",
+    "phone": 9464005899,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Vital Enterprises",
+    "address": "Kochar Market",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Vivek",
+    "phone": 9988514007,
+    "nextFollowUp": "25.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Trio India",
+    "address": "Rajpura",
+    "place": "Punjab",
+    "contactPerson": "Mr. Neeraj Kumar",
+    "phone": 9814486143,
+    "nextFollowUp": "23.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Sanjeev Sood",
+    "address": "F-8, Phase-VIII",
+    "place": "Mohali",
+    "contactPerson": "Sanjeev Sood",
+    "phone": 9216832830,
+    "nextFollowUp": "15.02.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Rattan Forgings",
+    "address": "722, Industrial Area-B",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Karamjit Singh",
+    "phone": "9914993000 9608700000",
+    "nextFollowUp": "27.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Lyallpur Snack Foods",
+    "address": "Bhatian Road, Village Gaunspur, P.O Nurpur Bet, Hambran Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Hemant Kumar",
+    "phone": 9350681204,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Kavish Sehgal",
+    "address": "Sector-108",
+    "place": "Mohali",
+    "contactPerson": "Kavish Sehgal",
+    "phone": 9988745667,
+    "nextFollowUp": "19.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Rohit Singla",
+    "address": "",
+    "place": "Panchkula",
+    "contactPerson": "Rohit Singla",
+    "phone": 8283093900,
+    "nextFollowUp": "30.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "SDO Electrical",
+    "address": "Mandiboard",
+    "place": "Chandigarh",
+    "contactPerson": "M. Sumit Nain",
+    "phone": 9888381717,
+    "nextFollowUp": "08.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Sahil Chaudhary",
+    "address": "Nangal Dam",
+    "place": "Punjab",
+    "contactPerson": "Sahil Chaudhary",
+    "phone": 9501241763,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Satish Kumar Tanwar",
+    "address": "New Chandigarh",
+    "place": "Chandigarh",
+    "contactPerson": "Satish Kumar Tanwar",
+    "phone": 9779233221,
+    "nextFollowUp": "27.02.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Rohit Singla",
+    "address": "",
+    "place": "Panchkula",
+    "contactPerson": "Rohit Singla",
+    "phone": 8283093900,
+    "nextFollowUp": "30.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Fashion Art",
+    "address": "Die Complex, Bahadurke Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Sumit Singh",
+    "phone": 9216218244,
+    "nextFollowUp": "10.01.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Pardeep Kumar Talwar",
+    "address": "296 Sunview-II, South City",
+    "place": "Ludhiana",
+    "contactPerson": "Pardeep Kumar Talwar",
+    "phone": 9855516304,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S H.P. Resorts Corpn. P. Ltd.",
+    "address": "Chail",
+    "place": "Himachal Pradesh",
+    "contactPerson": "Mr. Dalbir Singh",
+    "phone": 9814055712,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Arsh Deep Singh",
+    "address": "905, Tower No.3, Savitry Greens, VIP Road",
+    "place": "Zirakpur",
+    "contactPerson": "Arsh Deep Singh",
+    "phone": 9595500009,
+    "nextFollowUp": "29.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S C-One Restaurant",
+    "address": "Dehlon",
+    "place": "Ludhiana",
+    "contactPerson": "S. Nirmal Singh",
+    "phone": 9915200953,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Hope Estate",
+    "address": "#48, Sector-125",
+    "place": "Mohali",
+    "contactPerson": "Mr. Inderjit Singh Jassi",
+    "phone": 9815499900,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Kwality Overseas Pvt. Ltd.",
+    "address": "862, Industrial Area-A",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. R.K. Goyal",
+    "phone": 8283949659,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S C.S. Castings P. Ltd.",
+    "address": "Kumbh Road, Mandi Gobindgarh",
+    "place": "Punjab",
+    "contactPerson": "Mr. Ramesh",
+    "phone": 8847555195,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Harminder Singh",
+    "address": "H. No. 16, Golden City, Mundi Kharar",
+    "place": "Mohali",
+    "contactPerson": "Harminder Singh",
+    "phone": 9988356722,
+    "nextFollowUp": "05.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Ms. Shabnam",
+    "address": "413/82, JLPL",
+    "place": "Mohali",
+    "contactPerson": "Ms. Shabnam",
+    "phone": 9872223453,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "O/O The Executive Engineer",
+    "address": "Municipal Corporation",
+    "place": "Ludhiana",
+    "contactPerson": "",
+    "phone": "",
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Ramesh Kumar",
+    "address": "Village Sitto Guno, Tehsil Abohar",
+    "place": "Fazilka",
+    "contactPerson": "Ramesh Kumar",
+    "phone": 9914099675,
+    "nextFollowUp": "22.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Dr. Sapan Bhardwaj",
+    "address": "Dhandra Road, Dugri",
+    "place": "Ludhiana",
+    "contactPerson": "Dr. Sapan Bhardwaj",
+    "phone": 9914243665,
+    "nextFollowUp": "22.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Attar Singh",
+    "address": "H. No. 476, Sector-21, Block-C, Gandhi Nagar St. No. 2, Mandi Gobindgarh",
+    "place": "Punjab",
+    "contactPerson": "Attar Singh",
+    "phone": 9914300977,
+    "nextFollowUp": "12.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Canon Pipe Ind.",
+    "address": "F2, Phase-VIII, Industrial Area",
+    "place": "Mohali",
+    "contactPerson": "Mr. Surinder Singh",
+    "phone": 9814116185,
+    "nextFollowUp": "24.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Jindal Enterprises",
+    "address": "Madhopuri",
+    "place": "Ludhiana",
+    "contactPerson": "",
+    "phone": 8847075153,
+    "nextFollowUp": "09.01.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Paleo Crystal Enviro Technologies (P) Ltd.",
+    "address": "E-50, Industrial Focal Point, Chanalon",
+    "place": "Mohali",
+    "contactPerson": "Mr. Maninder Singh",
+    "phone": "9056965062 9878736568",
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Aman Agarwal",
+    "address": "781/1, Bindraban Road, Civil Lines",
+    "place": "Ludhiana",
+    "contactPerson": "Aman Agarwal",
+    "phone": 9876025551,
+    "nextFollowUp": "20.02.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Sethi Dhaba",
+    "address": "Ambala Road, Near Dera Bassi",
+    "place": "Mohali",
+    "contactPerson": "Mr. Raman Sethi",
+    "phone": 9878695305,
+    "nextFollowUp": "18.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Vikrant Kohli",
+    "address": "H. No. 103, Phase-3A",
+    "place": "Mohali",
+    "contactPerson": "Vikrant Kohli",
+    "phone": 9872964898,
+    "nextFollowUp": "11.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S School Of Eminence",
+    "address": "SOE Sekhewal",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Jitender Singh",
+    "phone": 8427756058,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Eagle Motels Pvt. Ltd.",
+    "address": "",
+    "place": "Rajpura",
+    "contactPerson": "Mr. Narender Bansal",
+    "phone": "",
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Sanjeev Sood",
+    "address": "Plot No. F-8, Phase-VIII",
+    "place": "Mohali",
+    "contactPerson": "Sanjeev Sood",
+    "phone": 9216832830,
+    "nextFollowUp": "15.02.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Conveyor Systems",
+    "address": "",
+    "place": "Dera Bassi",
+    "contactPerson": "Mr. Onkar Singh Wadhawan",
+    "phone": 9988092919,
+    "nextFollowUp": "10.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Aneel Singh Bhambra",
+    "address": "H. No. 868, Sector-114",
+    "place": "Mohali",
+    "contactPerson": "Aneel Singh Bhambra",
+    "phone": 9781234123,
+    "nextFollowUp": "28.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S CRB International",
+    "address": "Kurali",
+    "place": "Chandigarh",
+    "contactPerson": "Mr. Sanjeev Batta",
+    "phone": 9417003905,
+    "nextFollowUp": "20.01.27",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S AA Paper Board Ind.",
+    "address": "9, 10, B Block, Dairy Complex Near Punjpeer Road, Haibowal",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Gaurav Soin",
+    "phone": 9316923474,
+    "nextFollowUp": "20.01.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Pardeep Kumar Talwar",
+    "address": "Sunview, South City",
+    "place": "Ludhiana",
+    "contactPerson": "Pardeep Kumar Talwar",
+    "phone": 9855516304,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Parminder Singh",
+    "address": "",
+    "place": "Dera Bassi",
+    "contactPerson": "Parminder Singh",
+    "phone": 9814798488,
+    "nextFollowUp": "28.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Marriya Ventures",
+    "address": "Building No. 670, Khasra No. 3843, 3844, Nakodar Road",
+    "place": "Jalandhar",
+    "contactPerson": "Mr. Deepak Marria",
+    "phone": 9216913456,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. Ravi Patel",
+    "address": "H. No. 108, Near Jeevan Nagar Chowk, Jamalpur",
+    "place": "Ludhiana",
+    "contactPerson": "Ravi Patel",
+    "phone": 9915630290,
+    "nextFollowUp": "16.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S A.G. Agro Ind.",
+    "address": "Near Taj Palace, Alamgir",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Ankit Goyal",
+    "phone": 9914346290,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Aggarwal Hospital",
+    "address": "Nehru Park Road",
+    "place": "Moga",
+    "contactPerson": "Mr. Neeraj Garg",
+    "phone": 9478301501,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Bharat Vikas Parishad Cheritable Trust Punjab",
+    "address": "",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Jaswinder Singh",
+    "phone": 9501320700,
+    "nextFollowUp": "15.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Pathfinder Engineers P. Ltd.",
+    "address": "C-161, Industrial Area, Focal Point, Phase-8B",
+    "place": "Mohali",
+    "contactPerson": "Mr. Jaiwant Singh Kang",
+    "phone": 9815120001,
+    "nextFollowUp": "11.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Hot"
+  },
+  {
+    "customerName": "M/S Baral Multi Casting",
+    "address": "Dehlon Road, Backside PSEB, Sahnewal",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Kabuli",
+    "phone": 9803502270,
+    "nextFollowUp": "16.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S California Garden",
+    "address": "Malerkotla-Ludhiana Road, VPO Lehra, Dehlon",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Harminder",
+    "phone": 8146076075,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Warm"
+  },
+  {
+    "customerName": "M/S J & V Rugs Pvt. Ltd.",
+    "address": "Near Rohti Bridge, Nabha",
+    "place": "Patiala",
+    "contactPerson": "Mr. Narinder Bansal",
+    "phone": 9781990241,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Czon Resorts",
+    "address": "Khata No. 20/25, Ajnala Road, Village Dalam",
+    "place": "Amritsar",
+    "contactPerson": "Mr. Sukhdev Singh",
+    "phone": 9815574726,
+    "nextFollowUp": "20.12.26",
+    "followUpBy": "Ajay Amritsar",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Hindustan Amusement Rides Pvt. Ltd.",
+    "address": "Fun N Food Kingdom, Upper Kohlupani Nanda Ki Chowki, Prem Nagar, Dehradun",
+    "place": "Uttrakhand",
+    "contactPerson": "Mr. Ajay Sarin",
+    "phone": 9811053700,
+    "nextFollowUp": "29.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Poonia Property",
+    "address": "Chandigarh Ambala Highway",
+    "place": "Dera Bassi",
+    "contactPerson": "Mr. Taranbir Singh",
+    "phone": 8437186728,
+    "nextFollowUp": "10.05.27",
+    "followUpBy": "P.K.",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Guru Kashi University",
+    "address": "Talwandi Saabo",
+    "place": "Bathinda",
+    "contactPerson": "Mr. Raj Kumar Ahuja",
+    "phone": 7589542828,
+    "nextFollowUp": "27.02.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S G.R. Industry",
+    "address": "Hadbast No. 231, Umedpur Industrial Zone, Village Umedpur, Sahnewal",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Sarwen Kumar",
+    "phone": 9872280786,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Dr. Madhukar",
+    "address": "B' Block, Canal View, Sangowal Road",
+    "place": "Ludhiana",
+    "contactPerson": "Dr. Madhukar",
+    "phone": 8968191111,
+    "nextFollowUp": "07.01.27",
+    "followUpBy": "Deepak",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Mr. S.C. Paul",
+    "address": "3167, Sector-46C",
+    "place": "Chandigarh",
+    "contactPerson": "Mr. S.C. Paul",
+    "phone": 9872223453,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Dr. Manmeet Singh",
+    "address": "Pakhowal Road",
+    "place": "Ludhiana",
+    "contactPerson": "Dr. Manmeet Singh",
+    "phone": 9915000956,
+    "nextFollowUp": "19.12.26",
+    "followUpBy": "P.K.",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Aman Palace",
+    "address": "Bhangala",
+    "place": "Mukerian",
+    "contactPerson": "Mr.Amandeep Ghai",
+    "phone": 9876326119,
+    "nextFollowUp": "16.01.27",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Hotel M4U",
+    "address": "Hamirpur Road, Ghumarwin",
+    "place": "Bilaspur",
+    "contactPerson": "Mr. Sohan Lal",
+    "phone": 9817052000,
+    "nextFollowUp": "28.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "M/S Omkar Enterprises",
+    "address": "Village Kum Kalan, Kohara Machiwara Road",
+    "place": "Ludhiana",
+    "contactPerson": "Mr. Romi Thakural",
+    "phone": 9781926427,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Poonia Property",
+    "address": "Chandigarh Ambala Highway",
+    "place": "Dera Bassi",
+    "contactPerson": "Taranbir Singh",
+    "phone": 8437186728,
+    "nextFollowUp": "10.05.27",
+    "followUpBy": "P.K.",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Rattan Forgings",
+    "address": "722, Indl. Area- B",
+    "place": "Ludhiana",
+    "contactPerson": "Karamjit Singh",
+    "phone": 9914993000,
+    "nextFollowUp": "27.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Omkar Enterprises",
+    "address": "Vill. Kum Kalan, Kohara Machhiwara Road",
+    "place": "Ludhiana",
+    "contactPerson": "Romi Thakural",
+    "phone": 9781926427,
+    "nextFollowUp": "30.12.26",
+    "followUpBy": "Seth Sir",
+    "status": "Cold"
+  },
+  {
+    "customerName": "Heerak Resort & Spa",
+    "address": "Jaijon Near Mehalpur",
+    "place": "Mehalpur",
+    "contactPerson": "Mohit",
+    "phone": 9867851666,
+    "nextFollowUp": "17.12.26",
+    "followUpBy": "RNS",
+    "status": "Cold"
+  }
+]
