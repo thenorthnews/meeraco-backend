@@ -233,6 +233,7 @@ export const sendPhoneOtp = async (rawPhone) => {
     $set: { otp: code, otpExpiresAt: otpExpiry }
   });
 
+  console.log(`[PHONE OTP] +91 ${cleanPhone} (${user.name}): ${code}`);
   logger.info(`[PHONE OTP STORED IN DB] Mobile: +91 ${cleanPhone} | Name: ${user.name} | OTP: ${code}`);
 
   await sendPhoneOTPSMS(cleanPhone, code);
