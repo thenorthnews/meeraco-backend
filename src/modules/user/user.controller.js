@@ -21,7 +21,7 @@ export const getUsers = async (req, res) => {
     }
 
     const { roleId, role, branchId, active, search, page = 1, limit = 50 } = req.query;
-    const result = await userService.fetchUsers({ roleId: roleId || role, branchId, active, search, page, limit });
+    const result = await userService.fetchUsers({ roleId: roleId || role, branchId, active, search, page, limit, user: req.user });
 
     return paginated(res, {
       items: result.users,

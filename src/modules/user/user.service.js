@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { User, Role, Lead, Branch } from '../../models/index.js';
 
-export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, limit = 50 }) => {
+export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, limit = 50, user = null } = {}) => {
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.max(1, Number(limit) || 50);
   const skip = (pageNum - 1) * limitNum;
@@ -13,13 +13,53 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
   if (typeof active !== 'undefined' && active !== '') {
     query.active = active === 'true' || active === true;
   }
+
+  const andConditions = [];
   if (search && search.trim()) {
     const s = search.trim();
-    query.$or = [
-      { name: { $regex: s, $options: 'i' } },
-      { email: { $regex: s, $options: 'i' } },
-      { mobile: { $regex: s, $options: 'i' } }
-    ];
+    andConditions.push({
+      $or: [
+        { name: { $regex: s, $options: 'i' } },
+        { email: { $regex: s, $options: 'i' } },
+        { mobile: { $regex: s, $options: 'i' } }
+      ]
+    });
+  }
+
+  if (user) {
+    const roleStr = String(
+      (typeof user?.role === 'string' ? user.role : user?.role?.name || user?.role?.code) ||
+      user?.roleName ||
+      user?.roleId?.name ||
+      ''
+    ).toLowerCase();
+    const isAdmin = roleStr.includes('admin') || roleStr.includes('super') || roleStr.includes('owner');
+    if (!isAdmin) {
+      const uidStr = String(user._id || user.id || user.userId || '');
+      const rawBranchIds = [
+        ...(Array.isArray(user.branchIds) ? user.branchIds : []),
+        ...(Array.isArray(user.branches) ? user.branches : []),
+        user.branchId
+      ]
+        .map(b => String(b?._id || b?.id || b || '').trim())
+        .filter(id => mongoose.Types.ObjectId.isValid(id));
+      const uniqueObjIds = [...new Set(rawBranchIds)].map(id => new mongoose.Types.ObjectId(id));
+      const scopeOr = [];
+      if (uniqueObjIds.length > 0) {
+        scopeOr.push({ branchId: { $in: uniqueObjIds } });
+        scopeOr.push({ branchIds: { $in: uniqueObjIds } });
+      }
+      if (mongoose.Types.ObjectId.isValid(uidStr)) {
+        scopeOr.push({ _id: new mongoose.Types.ObjectId(uidStr) });
+      }
+      if (scopeOr.length > 0) {
+        andConditions.push({ $or: scopeOr });
+      }
+    }
+  }
+
+  if (andConditions.length > 0) {
+    query.$and = andConditions;
   }
 
   const [total, users, adminRoleDoc] = await Promise.all([
