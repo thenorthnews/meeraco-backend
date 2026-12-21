@@ -573,7 +573,7 @@ export const notifyEvent = async (eventType, data = {}) => {
         };
       },
       [NOTIFICATION_TYPE.NEW_LEAD_CREATED]: () => ({
-        roles: ['admin', 'manager'],
+        roles: ['manager'],
         branchId: data.branchId || null,
         excludeUserId: data.excludeUserId || null,
         excludeUserIds: Array.isArray(data.excludeUserIds) ? data.excludeUserIds : [],
