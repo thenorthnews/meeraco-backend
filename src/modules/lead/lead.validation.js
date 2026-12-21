@@ -19,11 +19,9 @@ export const createLeadSchema = Joi.object({
     'string.pattern.base': 'Mobile number must be a valid 10-digit number',
     'any.required': 'Mobile number is required'
   }),
-  email: Joi.string().trim().max(80).email({ tlds: { allow: false } }).required().messages({
-    'string.empty': 'Email address is required',
+  email: Joi.string().trim().max(80).email({ tlds: { allow: false } }).allow('', null).optional().messages({
     'string.email': 'Email must be a valid email address',
-    'string.max': 'Email address cannot exceed 80 characters',
-    'any.required': 'Email address is required'
+    'string.max': 'Email address cannot exceed 80 characters'
   }),
   company: Joi.string().trim().max(100).allow('', null).optional(),
   companyName: Joi.string().trim().allow('', null).optional(),

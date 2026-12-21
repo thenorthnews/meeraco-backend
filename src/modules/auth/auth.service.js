@@ -235,8 +235,7 @@ export const sendPhoneOtp = async (rawPhone) => {
 
   logger.info(`[PHONE OTP STORED IN DB] Mobile: +91 ${cleanPhone} | Name: ${user.name} | OTP: ${code}`);
 
-  // 2Factor SMS OTP (uncomment when DLT template is approved)
-  // await sendPhoneOTPSMS(cleanPhone, code);
+  await sendPhoneOTPSMS(cleanPhone, code);
 
   return {
     mobile: cleanPhone,
@@ -293,10 +292,7 @@ export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, pla
     user.otpExpiresAt &&
     new Date() <= new Date(user.otpExpiresAt)
   );
-  // const isStatic = cleanOtp === '111111' || cleanOtp === '222222' || (STATIC_OTP_NUMBERS.has(cleanPhone) && cleanOtp === '188849');
-  const isStatic = cleanOtp === '111111';
-
-  if (!isMatchDb && !isStatic) {
+  if (!isMatchDb) {
     const error = new Error('Invalid or expired OTP. Click "Send OTP again" to receive a new code.');
     error.statusCode = 400;
     throw error;
