@@ -228,8 +228,11 @@ export const sendNotification = async ({
       let matchedAnyManager = false;
       for (const u of activeUsers) {
         const rName = (u.roleId?.name || '').toLowerCase();
-        const userBranchId = u.branchId?._id ? String(u.branchId._id) : (u.branchId ? String(u.branchId) : null);
-        const branchMatches = !targetBranchId || (Boolean(userBranchId) && userBranchId === targetBranchId);
+        const userBranchIds = [
+          u.branchId?._id ? String(u.branchId._id) : (u.branchId ? String(u.branchId) : null),
+          ...(Array.isArray(u.branchIds) ? u.branchIds.map(bid => String(bid?._id || bid?.id || bid || '')) : [])
+        ].filter(Boolean);
+        const branchMatches = !targetBranchId || userBranchIds.includes(targetBranchId);
         const isOwnerOrAdmin = rName.includes('admin') || rName.includes('owner') || u.email === 'owner@meeraco.demo';
         const isBranchManager = rName.includes('manager') && branchMatches;
         const isSalesExecutive = rName.includes('executive') && branchMatches;
