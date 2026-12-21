@@ -331,6 +331,9 @@ export const updateExistingUser = async (id, data) => {
     }
     updateData.branchId = resolvedBranchId;
   }
+  if (Array.isArray(data.branchIds)) {
+    updateData.branchIds = data.branchIds.filter(bid => mongoose.isValidObjectId(bid));
+  }
   if (typeof data.managerId !== 'undefined') {
     let resolvedManagerId = data.managerId || null;
     if (resolvedManagerId === 'U0' || resolvedManagerId === 'super_admin' || resolvedManagerId === 'admin') {
@@ -380,10 +383,23 @@ export const updateExistingUser = async (id, data) => {
     .populate('branchId', 'name code')
     .lean();
 
-  if ((updated?.roleId?.name || '').toLowerCase().includes('manager') && updated?.branchId?._id) {
-    await Branch.findByIdAndUpdate(updated.branchId._id, {
-      $set: { managerId: updated._id.toString() }
-    });
+  if ((updated?.roleId?.name || '').toLowerCase().includes('manager')) {
+    if (Array.isArray(updateData.branchIds)) {
+      await Branch.updateMany(
+        { managerId: updated._id.toString(), _id: { $nin: updateData.branchIds } },
+        { $set: { managerId: null } }
+      );
+      if (updateData.branchIds.length > 0) {
+        await Branch.updateMany(
+          { _id: { $in: updateData.branchIds } },
+          { $set: { managerId: updated._id.toString() } }
+        );
+      }
+    } else if (updated?.branchId?._id) {
+      await Branch.findByIdAndUpdate(updated.branchId._id, {
+        $set: { managerId: updated._id.toString() }
+      });
+    }
   }
 
   let reportsToName = null;

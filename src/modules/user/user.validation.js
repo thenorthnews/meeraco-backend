@@ -16,6 +16,7 @@ export const createUserSchema = Joi.object({
   }),
   roleName: Joi.string().allow('', null),
   branchId: Joi.string().allow('', null),
+  branchIds: Joi.array().items(Joi.string()).allow(null),
   managerId: Joi.string().allow('', null),
   districts: Joi.array().items(Joi.string()).allow(null),
   active: Joi.boolean().default(true)
@@ -29,6 +30,7 @@ export const updateUserSchema = Joi.object({
   roleId: Joi.string(),
   roleName: Joi.string().allow('', null),
   branchId: Joi.string().allow('', null),
+  branchIds: Joi.array().items(Joi.string()).allow(null),
   managerId: Joi.string().allow('', null),
   districts: Joi.array().items(Joi.string()).allow(null),
   active: Joi.boolean()

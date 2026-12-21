@@ -77,7 +77,7 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
   Branch.updateMany({ territories: { $exists: true } }, { $unset: { territories: 1 } }).catch(() => {});
 
   const [users, allBranchesForLookup] = await Promise.all([
-    User.find().select('branchId active name email roleId').lean(),
+    User.find().select('branchId branchIds active name email roleId').populate('roleId', 'name').lean(),
     Branch.find().select('_id code name').lean()
   ]);
 
@@ -93,32 +93,59 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
   branchLookup.set('b2', branchLookup.get('MUM'));
   branchLookup.set('b3', branchLookup.get('BLR'));
 
-  // Dynamic user count per branch (only active users) + resolve legacy branch IDs
+  // Dynamic user count per branch (only active users, supporting multi-branch branchIds)
   const userCountMap = new Map();
   for (const u of users) {
     if (u.active) {
-      let bId = u.branchId ? u.branchId.toString() : null;
-      if (bId && !branchLookup.has(bId)) {
-        const resolvedId = branchLookup.get(bId.toUpperCase()) || branchLookup.get(bId.toLowerCase());
-        if (resolvedId) {
-          bId = resolvedId;
-          User.findByIdAndUpdate(u._id, { $set: { branchId: resolvedId } }).catch(() => {});
+      const userBranchSet = new Set();
+      const rawList = [
+        ...(u.branchId ? [u.branchId] : []),
+        ...(Array.isArray(u.branchIds) ? u.branchIds : [])
+      ];
+      for (const rawB of rawList) {
+        let bId = rawB ? rawB.toString() : null;
+        if (bId && !branchLookup.has(bId)) {
+          const resolvedId = branchLookup.get(bId.toUpperCase()) || branchLookup.get(bId.toLowerCase());
+          if (resolvedId) bId = resolvedId;
+        }
+        if (bId && branchLookup.has(bId)) {
+          userBranchSet.add(branchLookup.get(bId) || bId);
         }
       }
-      if (bId && branchLookup.has(bId)) {
-        const targetId = branchLookup.get(bId) || bId;
+      for (const targetId of userBranchSet) {
         userCountMap.set(targetId, (userCountMap.get(targetId) || 0) + 1);
       }
     }
   }
 
-  // Dynamic manager name map
+  // Dynamic manager name map & per-branch managers list
   const managerNameMap = new Map();
-  users.forEach(u => managerNameMap.set(u._id.toString(), u.name));
+  const branchManagersMap = new Map();
+  users.forEach(u => {
+    const uid = u._id.toString();
+    managerNameMap.set(uid, u.name);
+    const rName = String(u.roleId?.name || '').toLowerCase();
+    if (u.active && rName.includes('manager')) {
+      const bList = [
+        ...(u.branchId ? [u.branchId] : []),
+        ...(Array.isArray(u.branchIds) ? u.branchIds : [])
+      ];
+      bList.forEach(rawB => {
+        const bid = branchLookup.get(String(rawB)) || String(rawB);
+        if (!branchManagersMap.has(bid)) branchManagersMap.set(bid, []);
+        const arr = branchManagersMap.get(bid);
+        if (!arr.some(m => m._id === uid)) arr.push({ _id: uid, name: u.name });
+      });
+    }
+  });
 
   const mappedBranches = branches.map(b => {
     const idStr = b._id.toString();
     const mgrId = b.managerId ? b.managerId.toString() : null;
+    const managers = [...(branchManagersMap.get(idStr) || [])];
+    if (mgrId && managerNameMap.has(mgrId) && !managers.some(m => m._id === mgrId)) {
+      managers.unshift({ _id: mgrId, name: managerNameMap.get(mgrId) });
+    }
     return {
       _id: idStr,
       name: b.name,
@@ -130,7 +157,8 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
       phone: b.phone || '',
       email: b.email || '',
       managerId: mgrId,
-      managerName: mgrId ? (managerNameMap.get(mgrId) || '—') : '—',
+      managerName: mgrId ? (managerNameMap.get(mgrId) || '—') : (managers[0]?.name || '—'),
+      managers,
       userCount: userCountMap.get(idStr) || 0,
       active: b.active !== false
     };
