@@ -39,7 +39,7 @@ export const runFollowUpReminderCheck = async () => {
         { reminder2Sent: { $ne: true } }
       ]
     })
-      .select('_id leadId assignedToId createdById type followUpAt reminder30Sent reminder2Sent')
+      .select('_id leadId assignedToId createdById type followUpAt createdAt reminder30Sent reminder2Sent')
       .lean();
 
     if (!candidates.length) return;
@@ -81,8 +81,9 @@ export const runFollowUpReminderCheck = async () => {
         continue;
       }
 
-      // 30-minute reminder (from >2m up to 30m before followUpAt)
-      if (!f.reminder30Sent && diffMs > TWO_MIN_MS && diffMs <= THIRTY_MIN_MS) {
+      // 30-minute reminder (only if scheduled >= 30m in advance, from >2m up to 30m before followUpAt)
+      const leadTimeMs = f.createdAt ? (dueMs - new Date(f.createdAt).getTime()) : THIRTY_MIN_MS;
+      if (!f.reminder30Sent && leadTimeMs >= THIRTY_MIN_MS && diffMs > TWO_MIN_MS && diffMs <= THIRTY_MIN_MS) {
         const locked = await FollowUp.findOneAndUpdate(
           { _id: f._id, reminder30Sent: { $ne: true } },
           { $set: { reminder30Sent: true } },
