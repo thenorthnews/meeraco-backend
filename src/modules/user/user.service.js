@@ -58,6 +58,7 @@ export const fetchUsers = async ({ roleId, branchId, active, search, page = 1, l
     }
   }
 
+  query.isHidden = { $ne: true };
   if (andConditions.length > 0) {
     query.$and = andConditions;
   }
@@ -496,7 +497,7 @@ export const fetchBranchStateAssignees = async ({ branchId } = {}) => {
     }
   }
 
-  const users = await User.find({ active: { $ne: false } })
+  const users = await User.find({ active: { $ne: false }, isHidden: { $ne: true } })
     .select('_id name email roleId branchId branchIds')
     .populate('roleId', 'name')
     .sort({ name: 1 })

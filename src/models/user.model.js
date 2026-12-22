@@ -56,6 +56,10 @@ const userSchema = new mongoose.Schema({
     type: Boolean,
     default: true // Active toggle switch in UI
   },
+  isHidden: {
+    type: Boolean,
+    default: false
+  },
   otp: {
     type: String,
     default: null

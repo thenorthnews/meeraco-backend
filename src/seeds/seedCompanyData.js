@@ -72,7 +72,8 @@ async function runSeed() {
     roleId: adminRole._id,
     branchId: branchByCode.DEL._id,
     branchIds: [branchByCode.DEL._id],
-    active: true
+    active: true,
+    isHidden: true
   });
 
   const amritanshu = await User.create({
