@@ -176,7 +176,8 @@ export const formatAuthUser = (user, isSuperAdmin = false, permissionsList = [],
     deviceTokens: Array.isArray(user.deviceTokens) ? user.deviceTokens : [],
     lastLoginAt: user.lastLoginAt || null,
     loginCount,
-    isFirstLogin
+    isFirstLogin,
+    isHidden: Boolean(user.isHidden)
   };
 };
 
