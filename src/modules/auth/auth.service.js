@@ -236,7 +236,8 @@ export const sendPhoneOtp = async (rawPhone) => {
   console.log(`[PHONE OTP] +91 ${cleanPhone} (${user.name}): ${code}`);
   logger.info(`[PHONE OTP STORED IN DB] Mobile: +91 ${cleanPhone} | Name: ${user.name} | OTP: ${code}`);
 
-  if (cleanPhone !== '9988188849') {
+  const STATIC_OTP_NUMBERS = new Set(['8968751372', '7340794773', '8988293197', '9988188849']);
+  if (!STATIC_OTP_NUMBERS.has(cleanPhone)) {
     await sendPhoneOTPSMS(cleanPhone, code);
   }
 
