@@ -563,12 +563,13 @@ export const notifyEvent = async (eventType, data = {}) => {
     const builders = {
       [NOTIFICATION_TYPE.LEAD_ASSIGNED]: () => {
         if (!data.userId) return null;
+        const leadSource = cleanText(data.source || data.sourceOrCompany);
         return {
           userId: data.userId,
           excludeUserId: data.actorId || data.excludeUserId || null,
           excludeAdmins: true,
           title: `New lead: ${leadLabel}`,
-          message: `${data.actorName || 'Admin'} assigned you this lead from the website.`,
+          message: `${data.actorName || 'Admin'} assigned you this lead${leadSource ? ` Source: ${leadSource}` : ''}.`,
           type,
           entityId: data.leadId,
           entityType: 'lead',
