@@ -77,7 +77,7 @@ export const fetchBranches = async ({ search, q, active, state, page = 1, limit 
   Branch.updateMany({ territories: { $exists: true } }, { $unset: { territories: 1 } }).catch(() => {});
 
   const [users, allBranchesForLookup] = await Promise.all([
-    User.find().select('branchId branchIds active name email roleId').populate('roleId', 'name').lean(),
+    User.find({ active: { $ne: false }, isHidden: { $ne: true } }).select('branchId branchIds active name email roleId').populate('roleId', 'name').lean(),
     Branch.find().select('_id code name').lean()
   ]);
 
@@ -190,7 +190,7 @@ export const fetchBranchById = async (id) => {
   let managerName = '—';
   if (branch.managerId) {
     if (mongoose.isValidObjectId(branch.managerId)) {
-      const mgr = await User.findById(branch.managerId).select('name').lean();
+      const mgr = await User.findOne({ _id: branch.managerId, active: { $ne: false }, isHidden: { $ne: true } }).select('name').lean();
       if (mgr) managerName = mgr.name;
     }
   }
