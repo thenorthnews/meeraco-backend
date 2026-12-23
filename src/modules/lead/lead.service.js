@@ -1322,7 +1322,7 @@ export const createNewLead = async (data, user) => {
   const creatorId = (user?._id || user?.id)?.toString();
   const targetAssigneeId = assignedToId ? assignedToId.toString() : null;
   if (targetAssigneeId && targetAssigneeId !== creatorId) {
-    await notifyEvent(NOTIFICATION_TYPE.LEAD_ASSIGNED, {
+    notifyEvent(NOTIFICATION_TYPE.LEAD_ASSIGNED, {
       userId: targetAssigneeId,
       branchId: lead.branchId || null,
       leadId: lead._id.toString(),
@@ -1331,9 +1331,9 @@ export const createNewLead = async (data, user) => {
       actorId: creatorId,
       actorName: userName,
       sendPush: true
-    });
+    }).catch(() => {});
   }
-  await notifyEvent(NOTIFICATION_TYPE.NEW_LEAD_CREATED, {
+  notifyEvent(NOTIFICATION_TYPE.NEW_LEAD_CREATED, {
     branchId: lead.branchId,
     excludeUserId: creatorId,
     excludeUserIds: [creatorId, targetAssigneeId].filter(Boolean),
@@ -1344,7 +1344,7 @@ export const createNewLead = async (data, user) => {
     actorName: userName,
     assignedToName,
     sendPush: true
-  });
+  }).catch(() => {});
 
   await lead.populate([
     { path: 'productId', select: 'name kva code price basePrice engineMake alternatorMake' },
@@ -1581,7 +1581,7 @@ export const updateLeadDetails = async (id, data, user) => {
 
       try {
         if (String(newAssignee) !== String(userId)) {
-          await notifyEvent(NOTIFICATION_TYPE.LEAD_ASSIGNED, {
+          notifyEvent(NOTIFICATION_TYPE.LEAD_ASSIGNED, {
             userId: newAssignee,
             leadId: lead._id.toString(),
             leadLabel: lead.name || lead.company || 'Lead',
@@ -1591,7 +1591,7 @@ export const updateLeadDetails = async (id, data, user) => {
           });
         }
         if (oldAssignedToId && oldAssignedToId !== String(userId) && oldAssignedToId !== String(newAssignee)) {
-          await notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_OLD, {
+          notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_OLD, {
             userId: oldAssignedToId,
             leadId: lead._id.toString(),
             leadLabel: lead.name || lead.company || 'Lead',
@@ -1965,7 +1965,7 @@ export const updateStage = async (id, { stage, status, lossReason, reason, notes
         .filter(idStr => !actorId || idStr !== actorId)
     ));
     if (targetStage !== 'Contacted') {
-      await notifyEvent(NOTIFICATION_TYPE.LEAD_STAGE_CHANGED, {
+      notifyEvent(NOTIFICATION_TYPE.LEAD_STAGE_CHANGED, {
         stage: stageForNotif,
         roles: targetRoles,
         branchId: lead.branchId,
@@ -2056,7 +2056,7 @@ export const reassign = async (id, { assignedToId, assignedTo, reason }, user) =
   // Notify newly assigned user and previous assignee (never notify the acting user)
   const actorIdStr = userId ? userId.toString() : null;
   if (!actorIdStr || String(targetId) !== actorIdStr) {
-    await notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_NEW, {
+    notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_NEW, {
       userId: targetId,
       excludeUserId: actorIdStr,
       leadId: lead._id.toString(),
@@ -2069,7 +2069,7 @@ export const reassign = async (id, { assignedToId, assignedTo, reason }, user) =
   }
 
   if (oldAssignedToId && oldAssignedToId !== targetId.toString() && oldAssignedToId !== (actorIdStr || '')) {
-    await notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_OLD, {
+    notifyEvent(NOTIFICATION_TYPE.LEAD_REASSIGNED_OLD, {
       userId: oldAssignedToId,
       excludeUserId: actorIdStr,
       leadId: lead._id.toString(),
@@ -2158,7 +2158,7 @@ export const submitPublicEnquiry = async (data) => {
     });
 
     if (existingLead.assignedToId) {
-      await notifyEvent(NOTIFICATION_TYPE.REPEAT_WEBSITE_ENQUIRY, {
+      notifyEvent(NOTIFICATION_TYPE.REPEAT_WEBSITE_ENQUIRY, {
         userId: existingLead.assignedToId,
         leadId: existingLead._id.toString(),
         leadLabel: existingLead.name,

@@ -238,7 +238,7 @@ export const createNewFollowUp = async (data, user = null) => {
     if (targetAssigneeId && targetAssigneeId !== actorId) {
       const creatorName = user?.name || 'Manager';
       const formattedDate = targetDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-      await notifyEvent(NOTIFICATION_TYPE.FOLLOWUP_SCHEDULED, {
+      notifyEvent(NOTIFICATION_TYPE.FOLLOWUP_SCHEDULED, {
         userId: targetAssigneeId,
         excludeUserId: actorId,
         followUpId: followUp._id.toString(),
@@ -337,7 +337,7 @@ export const updateFollowUpContent = async (id, data, user = null) => {
     const formattedDate = followUp.followUpAt
       ? new Date(followUp.followUpAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
       : '';
-    await notifyEvent(NOTIFICATION_TYPE.FOLLOWUP_SCHEDULED, {
+    notifyEvent(NOTIFICATION_TYPE.FOLLOWUP_SCHEDULED, {
       userId: updateTargetId,
       excludeUserId: updateActorId,
       isRescheduled: true,

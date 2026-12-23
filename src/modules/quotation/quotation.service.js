@@ -768,7 +768,7 @@ export const updateQuotationContent = async (id, data, user = null) => {
       ].filter(idStr => idStr && idStr !== actorId)
     ));
 
-    await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
+    notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
       isManagerSubmitting: isManagerActor,
       roles,
       recipients,
@@ -907,7 +907,7 @@ export const reviseQuotation = async (id, data = {}, user = null) => {
       ].filter(idStr => idStr && idStr !== actorId)
     ));
 
-    await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
+    notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
       isManagerSubmitting: isManagerActor,
       roles,
       recipients,
@@ -1151,7 +1151,7 @@ export const createNewQuotation = async (data, creator) => {
       ].filter(idStr => idStr && idStr !== actorId)
     ));
 
-    await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
+    notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
       isManagerSubmitting,
       roles,
       recipients,
@@ -1399,7 +1399,7 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
             sentRecipients = [assignedByIdStr, leadCreatedByIdStr].filter(idStr => idStr && idStr !== actorIdStr);
           }
 
-          await notifyEvent(NOTIFICATION_TYPE.QUOTATION_SENT, {
+          notifyEvent(NOTIFICATION_TYPE.QUOTATION_SENT, {
             roles: sentRoles,
             recipients: Array.from(new Set(sentRecipients)),
             branchId: quote.branchId || lead.branchId,
@@ -1434,7 +1434,7 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
             .map(idVal => String(idVal?._id || idVal))
             .filter(idStr => !actorIdStr || idStr !== actorIdStr)
         ));
-        await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVED, {
+        notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVED, {
           roles: targetRoles,
           recipients: recipientIds,
           branchId: quote.branchId || lead.branchId,
@@ -1465,7 +1465,7 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
             .filter(Boolean)
             .map(idVal => String(idVal?._id || idVal))
         ));
-        await notifyEvent(NOTIFICATION_TYPE.QUOTATION_REJECTED, {
+        notifyEvent(NOTIFICATION_TYPE.QUOTATION_REJECTED, {
           roles: targetRoles,
           recipients: recipientIds,
           branchId: quote.branchId || lead.branchId,
@@ -1516,7 +1516,7 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
             approvalRecipients = [actorManagerId, assignedByIdStr, leadCreatedByIdStr].filter(idStr => idStr && idStr !== actorIdStr);
           }
 
-          await notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
+          notifyEvent(NOTIFICATION_TYPE.QUOTATION_APPROVAL_NEEDED, {
             isManagerSubmitting,
             roles: approvalRoles,
             recipients: Array.from(new Set(approvalRecipients)),
@@ -1631,7 +1631,7 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
             .filter(Boolean)
             .map(idVal => String(idVal?._id || idVal))
         ));
-        await notifyEvent(NOTIFICATION_TYPE.QUOTATION_ACCEPTED, {
+        notifyEvent(NOTIFICATION_TYPE.QUOTATION_ACCEPTED, {
           roles: targetRoles,
           recipients: recipientIds,
           branchId: lead.branchId,
@@ -1666,7 +1666,7 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
         ? NOTIFICATION_TYPE.QUOTATION_ACCEPTED
         : null;
     if (standaloneEvent) {
-      await notifyEvent(standaloneEvent, {
+      notifyEvent(standaloneEvent, {
         roles: targetRoles,
         recipients: [quote.createdById.toString()],
         branchId: quote.branchId || null,
