@@ -289,9 +289,8 @@ export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, pla
     throw error;
   }
 
-  // Verify OTP against MongoDB record or static 188849 for whitelisted numbers
-  const STATIC_OTP_NUMBERS = new Set(['8968751372', '7340794773', '8988293197', '9988188849']);
-  const isStaticMatch = STATIC_OTP_NUMBERS.has(cleanPhone) && cleanOtp === '188849';
+  // Verify OTP against MongoDB record or static 111111 for all numbers
+  const isStaticMatch = cleanOtp === '111111';
   const isMatchDb = Boolean(
     user.otp &&
     user.otp === cleanOtp &&
