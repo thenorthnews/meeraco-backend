@@ -18,6 +18,51 @@ function mapBranchCode(placeRaw) {
   return 'DELHI';
 }
 
+const PLACE_LOCATION_MAP = {
+  amritsar: { city: 'Amritsar', state: 'Punjab' },
+  bathinda: { city: 'Bathinda', state: 'Punjab' },
+  'dera bassi': { city: 'Mohali', state: 'Punjab' },
+  fazilka: { city: 'Fazilka', state: 'Punjab' },
+  hoshiarpur: { city: 'Hoshiarpur', state: 'Punjab' },
+  jalandhar: { city: 'Jalandhar', state: 'Punjab' },
+  ludhiana: { city: 'Ludhiana', state: 'Punjab' },
+  mehalpur: { city: 'Hoshiarpur', state: 'Punjab' },
+  moga: { city: 'Moga', state: 'Punjab' },
+  mohali: { city: 'Mohali', state: 'Punjab' },
+  mukerian: { city: 'Hoshiarpur', state: 'Punjab' },
+  patiala: { city: 'Patiala', state: 'Punjab' },
+  rajpura: { city: 'Patiala', state: 'Punjab' },
+  rupnagar: { city: 'Rupnagar', state: 'Punjab' },
+  zirakpur: { city: 'Mohali', state: 'Punjab' },
+  punjab: { city: 'Ludhiana', state: 'Punjab' },
+  chandigarh: { city: 'Chandigarh', state: 'Chandigarh' },
+  faridabad: { city: 'Faridabad', state: 'Haryana' },
+  gurgaon: { city: 'Gurugram', state: 'Haryana' },
+  gurugram: { city: 'Gurugram', state: 'Haryana' },
+  panchkula: { city: 'Panchkula', state: 'Haryana' },
+  haryana: { city: 'Gurugram', state: 'Haryana' },
+  delhi: { city: 'New Delhi', state: 'Delhi' },
+  ghaziabad: { city: 'Ghaziabad', state: 'Uttar Pradesh' },
+  noida: { city: 'Gautam Buddha Nagar', state: 'Uttar Pradesh' },
+  'uttar pradesh': { city: 'Lucknow', state: 'Uttar Pradesh' },
+  bilaspur: { city: 'Bilaspur', state: 'Himachal Pradesh' },
+  'himachal pradesh': { city: 'Shimla', state: 'Himachal Pradesh' },
+  uttrakhand: { city: 'Dehradun', state: 'Uttarakhand' },
+  uttarakhand: { city: 'Dehradun', state: 'Uttarakhand' },
+  'jammu kashmir': { city: 'Jammu', state: 'Jammu & Kashmir' },
+  bihar: { city: 'Patna', state: 'Bihar' },
+  chhattisgarh: { city: 'Raipur', state: 'Chhattisgarh' },
+  gujarat: { city: 'Ahmedabad', state: 'Gujarat' },
+  karnataka: { city: 'Bengaluru', state: 'Karnataka' },
+  maharashtra: { city: 'Mumbai', state: 'Maharashtra' },
+  rajasthan: { city: 'Jaipur', state: 'Rajasthan' }
+};
+
+function mapPlaceToLocation(placeRaw) {
+  const key = String(placeRaw || '').trim().toLowerCase();
+  return PLACE_LOCATION_MAP[key] || { city: placeRaw || '', state: placeRaw || '' };
+}
+
 function matchUserByFollowUp(byRaw, usersByName) {
   const b = String(byRaw || '').trim().toLowerCase();
   if (!b) return null;
@@ -107,13 +152,15 @@ async function run() {
 
     followUpDates.push(parseExcelDate(r.nextFollowUp));
 
+    const { city, state } = mapPlaceToLocation(place);
     leadsToInsert.push({
       leadNumber,
       name: contactPerson || customerName,
       company: customerName,
       phone,
-      city: place,
-      state: place,
+      city,
+      district: city,
+      state,
       siteLocation: address,
       source: 'Excel Import',
       priority,
