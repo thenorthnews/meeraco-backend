@@ -118,6 +118,7 @@ export const getLeadActivities = async (req, res) => {
 
 export const createLead = async (req, res) => {
   try {
+    console.log('[CREATE LEAD PAYLOAD]', req.body);
     const { error, value } = createLeadSchema.validate(req.body, { abortEarly: false, stripUnknown: true });
     if (error) {
       return badRequest(res, error.details.map(d => d.message).join(', '));
@@ -126,6 +127,7 @@ export const createLead = async (req, res) => {
     const lead = await leadService.createNewLead(value, req.user);
     return created(res, 'Lead created successfully', lead);
   } catch (error) {
+    console.log("error l erroread",error)
     return handleLeadError(res, error, 'Failed to create lead');
   }
 };

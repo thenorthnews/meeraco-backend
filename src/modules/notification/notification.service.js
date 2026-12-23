@@ -764,7 +764,7 @@ export const notifyEvent = async (eventType, data = {}) => {
           title,
           message,
           type,
-          entityId: data.followUpId || data.leadId,
+          entityId: data.leadId || data.followUpId,
           entityType: 'lead',
           link: leadLink
         };
