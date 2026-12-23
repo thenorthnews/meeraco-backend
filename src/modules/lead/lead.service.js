@@ -731,8 +731,11 @@ export const searchCompanySuggestions = async (rawQuery = '', limit = 15) => {
 };
 
 export const generateLeadNumber = async () => {
-  const count = await Lead.countDocuments();
-  return `L-${count + 1}`;
+  let num = (await Lead.countDocuments()) + 1;
+  while (await Lead.exists({ leadNumber: `L-${num}` })) {
+    num++;
+  }
+  return `L-${num}`;
 };
 
 export const fetchLeads = async ({ stage, status, quotationStatus, source, priority, branchId, customerId, date, range, startDate, endDate, search, scope, page = 1, limit = 10, user }) => {
