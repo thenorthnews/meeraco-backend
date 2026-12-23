@@ -299,10 +299,7 @@ export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, pla
     new Date() <= new Date(user.otpExpiresAt)
   );
   if (!isMatchDb && !isStaticMatch) {
- 
- 
- 
- 
+    const error = new Error('Invalid or expired OTP');
     error.statusCode = 400;
     throw error;
   }

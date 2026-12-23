@@ -20,7 +20,7 @@ export const fetchGeneralSettings = async () => {
   const general = await GeneralSetting.findOne().lean();
 
   return {
-    companyName: general?.companyName || 'Meeraco Power Systems Pvt Ltd',
+    companyName: general?.companyName || 'Meera And Company Limited',
     companyPhone: general?.companyPhone || '',
     companyEmail: general?.companyEmail || '',
     registeredAddress: general?.registeredAddress || 'Plot 42, Okhla Industrial Area Phase 2',
@@ -53,7 +53,7 @@ export const saveGeneralSettings = async (data) => {
   invalidateFormatSettingCache();
 
   return {
-    companyName: updatedGeneral?.companyName || data.companyName || 'Meeraco Power Systems Pvt Ltd',
+    companyName: updatedGeneral?.companyName || data.companyName || 'Meera And Company Limited',
     companyPhone: updatedGeneral?.companyPhone ?? data.companyPhone ?? '',
     companyEmail: updatedGeneral?.companyEmail ?? data.companyEmail ?? '',
     registeredAddress: updatedGeneral?.registeredAddress || data.registeredAddress || 'Plot 42, Okhla Industrial Area Phase 2',

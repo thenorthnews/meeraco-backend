@@ -34,7 +34,7 @@ async function seedDatabase() {
 
   // 1. Company Profile & Settings
   await GeneralSetting.create({
-    companyName: 'Meeraco Power Systems Pvt Ltd',
+    companyName: 'Meera And Company Limited',
     registeredAddress: 'Plot 42, Okhla Industrial Area Phase 2, New Delhi 110020',
     gstin: '07AABCM1234C1Z5',
     logoUrl: '/logo-full.png'

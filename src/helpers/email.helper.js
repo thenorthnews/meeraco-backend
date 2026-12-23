@@ -289,13 +289,13 @@ export const sendQuotationEmail = async ({
   const cleanBase64 = pdfBase64 ? String(pdfBase64).replace(/^data:application\/pdf;[^,]*,/i, '').trim() : '';
   const bodyText = (message && String(message).trim())
     ? String(message).trim()
-    : `Dear ${customerName || 'Client'},\n\nPlease find attached our quotation for your review.\n\nBest regards,\nMeeraco Power Systems Pvt Ltd`;
+    : `Dear ${customerName || 'Client'},\n\nPlease find attached our quotation for your review.\n\nBest regards,\nMeera And Company Limited`;
 
   const mailOptions = {
     from: `"${appName}" <${senderEmail}>`,
     to: toEmail,
     ...(cc && String(cc).trim() ? { cc: String(cc).trim() } : {}),
-    subject: subject || `Quotation #${quoteNumber || ''} - Meeraco Power Systems Pvt Ltd`,
+    subject: subject || `Quotation #${quoteNumber || ''} - Meera And Company Limited`,
     ...(cleanBase64
       ? {
           attachments: [
@@ -324,8 +324,8 @@ export const sendLeadEmail = async ({ toEmail, cc, subject, message }) => {
     from: `"${appName}" <${senderEmail}>`,
     to: toEmail,
     ...(cc && String(cc).trim() ? { cc: String(cc).trim() } : {}),
-    subject: subject || 'Regarding Your Enquiry - Meeraco Power Systems Pvt Ltd',
-    text: String(message || '').trim() || 'Thank you for contacting Meeraco Power Systems Pvt Ltd.',
+    subject: subject || 'Regarding Your Enquiry - Meera And Company Limited',
+    text: String(message || '').trim() || 'Thank you for contacting Meera And Company Limited.',
   };
 
   if (!process.env.EMAIL_USER) {

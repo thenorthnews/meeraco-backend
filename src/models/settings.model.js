@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 const generalSettingSchema = new mongoose.Schema({
-  companyName: { type: String, default: 'Meeraco Power Systems Pvt Ltd' },
+  companyName: { type: String, default: 'Meera And Company Limited' },
   companyPhone: { type: String, default: '' },
   companyEmail: { type: String, default: '' },
   logoUrl: { type: String, default: null },
