@@ -120,7 +120,7 @@ async function run() {
       stage: 'New',
       status: 'Active',
       active: true,
-      branchId: branch?._id || null,
+      branchId: assignedTo?.branchId || branch?._id || null,
       assignedToId: assignedTo._id,
       assignedById,
       createdById: admin._id,
