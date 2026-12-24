@@ -1469,17 +1469,18 @@ export const updateLeadDetails = async (id, data, user) => {
 
   const isWonLead = lead.stage === 'Won' || lead.status === 'Won';
   if (isWonLead) {
-    const allowedWonKeys = new Set(['assignedTo', 'assignedToId', 'assignedBy', 'assignedById']);
+    const allowedWonKeys = new Set(['assignedTo', 'assignedToId', 'assignedBy', 'assignedById', 'notes']);
     const providedKeys = Object.keys(data || {}).filter(k => data[k] !== undefined);
-    const isAssignOnly = providedKeys.length > 0 && providedKeys.every(k => allowedWonKeys.has(k));
+    const isAllowedWonUpdate = providedKeys.length > 0 && providedKeys.every(k => allowedWonKeys.has(k));
+    const isNotesOnly = providedKeys.length > 0 && providedKeys.every(k => k === 'notes');
 
-    if (!isAssignOnly) {
+    if (!isAllowedWonUpdate) {
       const error = new Error('Won leads are locked and cannot be edited.');
       error.statusCode = 422;
       throw error;
     }
 
-    if (!isAdminOrManager(user)) {
+    if (!isNotesOnly && !isAdminOrManager(user)) {
       const error = new Error('Only Admin or Manager can reassign a Won lead.');
       error.statusCode = 403;
       throw error;
