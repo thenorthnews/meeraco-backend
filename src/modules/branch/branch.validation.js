@@ -15,14 +15,17 @@ export const createBranchSchema = Joi.object({
     'string.max': 'Branch code cannot exceed 10 characters',
     'any.required': 'Branch code is required'
   }),
-  managerId: Joi.string().trim().required().messages({
-    'string.empty': 'Branch manager is required',
-    'any.required': 'Branch manager is required'
-  }),
+  managerId: Joi.string().trim().allow('', null).optional(),
   state: Joi.string().trim().required().messages({
     'string.empty': 'State is required',
     'any.required': 'State is required'
   }),
+  states: Joi.array().items(Joi.string().trim()).optional(),
+  cities: Joi.array().items(Joi.string().trim()).optional(),
+  areas: Joi.array().items(Joi.object({
+    state: Joi.string().trim().required(),
+    districts: Joi.array().items(Joi.string().trim()).default([])
+  })).optional(),
   gstin: Joi.string().trim().required().messages({
     'string.empty': 'GSTIN is required',
     'any.required': 'GSTIN is required'

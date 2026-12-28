@@ -19,6 +19,8 @@ export const updateGeneralSettingsSchema = Joi.object({
   }),
   gstin: Joi.string().trim().allow('', null).optional(),
   defaultGstPct: Joi.number().min(0).max(28).optional(),
+  pnbBank: Joi.object().unknown(true).optional(),
+  hdfcBank: Joi.object().unknown(true).optional(),
   autoCapitalizeNames: Joi.boolean().optional(),
   pan: Joi.string().allow('', null),
   cin: Joi.string().allow('', null),

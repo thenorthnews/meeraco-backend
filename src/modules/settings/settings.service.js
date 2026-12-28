@@ -28,6 +28,8 @@ export const fetchGeneralSettings = async () => {
     authorizedSignatoryName: general?.authorizedSignatoryName || '',
     signatureUrl: general?.signatureUrl || general?.signature || '',
     defaultGstPct: typeof general?.defaultGstPct === 'number' ? general.defaultGstPct : 18,
+    pnbBank: general?.pnbBank || {},
+    hdfcBank: general?.hdfcBank || {},
     autoCapitalizeNames: general ? general.autoCapitalizeNames !== false : true,
     logo: general?.logoUrl || general?.logo || '/logo-full.png',
     logoUrl: general?.logoUrl || general?.logo || '/logo-full.png'
@@ -36,6 +38,8 @@ export const fetchGeneralSettings = async () => {
 
 export const saveGeneralSettings = async (data) => {
   const updatePayload = { ...data };
+  if (data.pnbBank !== undefined) updatePayload.pnbBank = data.pnbBank;
+  if (data.hdfcBank !== undefined) updatePayload.hdfcBank = data.hdfcBank;
   if (typeof data.defaultGstPct !== 'undefined') {
     updatePayload.defaultGstPct = Number(data.defaultGstPct);
     try {
@@ -61,6 +65,8 @@ export const saveGeneralSettings = async (data) => {
     authorizedSignatoryName: updatedGeneral?.authorizedSignatoryName ?? data.authorizedSignatoryName ?? '',
     signatureUrl: updatedGeneral?.signatureUrl ?? data.signatureUrl ?? '',
     defaultGstPct: typeof updatedGeneral?.defaultGstPct === 'number' ? updatedGeneral.defaultGstPct : 18,
+    pnbBank: updatedGeneral?.pnbBank || {},
+    hdfcBank: updatedGeneral?.hdfcBank || {},
     logo: updatedGeneral?.logoUrl || data.logoUrl || data.logo || '/logo-full.png',
     logoUrl: updatedGeneral?.logoUrl || data.logoUrl || data.logo || '/logo-full.png'
   };

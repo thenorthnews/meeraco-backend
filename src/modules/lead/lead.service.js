@@ -641,8 +641,13 @@ export const lookupContactByCompany = async (rawCompany, user = null) => {
   if (trimmed.length < 2) {
     return null;
   }
-  const exactRegex = new RegExp(`^\\s*${escapeRegex(trimmed)}\\s*$`, 'i');
+  const exactRegex = new Reg
+  
 
+
+
+
+  
   const [matchedLead, matchedCustomer, allBranchesList] = await Promise.all([
     populateLookupLead(Lead.findOne({ isDeleted: { $ne: true }, company: exactRegex })),
     Customer.findOne({
@@ -1233,6 +1238,19 @@ export const createNewLead = async (data, user) => {
   }];
 
   let leadBranchId = toValidObjectId(data.branchId);
+  if (!leadBranchId) {
+    const targetDistrict = String(data.district || data.city || '').trim().toLowerCase();
+    if (targetDistrict) {
+      const allActiveBranches = await Branch.find({ active: { $ne: false } }).select('_id city cities areas').lean();
+      const matchedBranch = allActiveBranches.find(b => {
+        if (Array.isArray(b.cities) && b.cities.some(c => String(c).trim().toLowerCase() === targetDistrict)) return true;
+        if (Array.isArray(b.areas) && b.areas.some(a => (a.districts || []).some(d => String(d).trim().toLowerCase() === targetDistrict))) return true;
+        if (b.city && String(b.city).split(',').some(c => c.trim().toLowerCase() === targetDistrict)) return true;
+        return false;
+      });
+      if (matchedBranch) leadBranchId = matchedBranch._id;
+    }
+  }
   if (leadBranchId && user && !isAdminUser(user)) {
     const allowedBranches = await fetchMyBranches(user);
     const allowedBranchIds = allowedBranches.map(b => String(b._id));

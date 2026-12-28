@@ -15,7 +15,16 @@ const branchSchema = new mongoose.Schema({
   },
   address: { type: String, default: '' },
   city: { type: String, default: '' },
+  cities: { type: [String], default: [] },
   state: { type: String, default: '' },
+  states: { type: [String], default: [] },
+  areas: {
+    type: [{
+      state: { type: String, trim: true },
+      districts: { type: [String], default: [] }
+    }],
+    default: []
+  },
   gstin: { type: String, default: '' },
   phone: { type: String, default: '' },
   email: { type: String, default: '' },

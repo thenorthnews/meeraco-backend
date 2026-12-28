@@ -106,12 +106,12 @@ async function run() {
 
   const admin = usersByName['MR ROHAN GUPTA'] || users[0];
 
-  const oldLeads = await Lead.find({ leadNumber: /^LD-/ }, { _id: 1 }).lean();
+  const oldLeads = await Lead.find({ leadNumber: /^L-/ }, { _id: 1 }).lean();
   if (oldLeads.length) {
     const oldIds = oldLeads.map((l) => l._id);
     await FollowUp.deleteMany({ leadId: { $in: oldIds } });
   }
-  await Lead.deleteMany({ leadNumber: /^LD-/ });
+  await Lead.deleteMany({ leadNumber: /^L-/ });
 
   const rows = JSON.parse(
     fs.readFileSync(new URL('./latestWarmLeads.json', import.meta.url), 'utf-8')

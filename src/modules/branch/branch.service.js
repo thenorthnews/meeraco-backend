@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Branch, User } from '../../models/index.js';
+import { Branch, User, Role } from '../../models/index.js';
 
 export const fetchBranches = async ({ search, q, active, state, page = 1, limit = 10, user = null } = {}) => {
   const pageNum = Math.max(1, Number(page) || 1);
@@ -215,8 +215,38 @@ export const fetchBranchById = async (id) => {
   };
 };
 
+const extractBranchDistricts = (b) => {
+  const set = new Set();
+  if (Array.isArray(b.cities)) b.cities.forEach(c => c && set.add(String(c).trim().toLowerCase()));
+  if (Array.isArray(b.areas)) {
+    b.areas.forEach(a => (a.districts || []).forEach(d => d && set.add(String(d).trim().toLowerCase())));
+  }
+  if (b.city) {
+    String(b.city).split(',').map(s => s.trim()).filter(Boolean).forEach(c => set.add(c.toLowerCase()));
+  }
+  return set;
+};
+
+const validateUniqueBranchDistricts = async (districtsToCheck = [], excludeBranchId = null) => {
+  const cleanDistricts = [...new Set(districtsToCheck.map(d => String(d || '').trim()).filter(Boolean))];
+  if (cleanDistricts.length === 0) return;
+
+  const query = excludeBranchId ? { _id: { $ne: excludeBranchId } } : {};
+  const otherBranches = await Branch.find(query).select('name city cities areas').lean();
+  for (const ob of otherBranches) {
+    const obDistricts = extractBranchDistricts(ob);
+    for (const d of cleanDistricts) {
+      if (obDistricts.has(d.toLowerCase())) {
+        const error = new Error(`${d} is already covered by ${ob.name} branch`);
+        error.statusCode = 400;
+        throw error;
+      }
+    }
+  }
+};
+
 export const createNewBranch = async (data) => {
-  const { name, code, address, city, state, gstin, phone, email, managerId } = data;
+  const { name, code, address, city, cities, state, states, areas, gstin, phone, email, managerId } = data;
   let cleanCode = code ? code.toUpperCase().trim() : '';
   if (!cleanCode) {
     const prefix = (city || name || 'BR').replace(/[^a-zA-Z0-9]/g, '').slice(0, 3).toUpperCase() || 'BR';
@@ -237,17 +267,30 @@ export const createNewBranch = async (data) => {
 
   // Resolve managerId if it's U0 or Super Admin
   let resolvedManagerId = managerId || null;
-  if (resolvedManagerId === 'U0' || resolvedManagerId === 'super_admin' || resolvedManagerId === 'admin') {
-    const adminUser = await User.findOne({ email: 'owner@meeraco.demo' });
+  if (!resolvedManagerId || resolvedManagerId === 'U0' || resolvedManagerId === 'super_admin' || resolvedManagerId === 'admin') {
+    const adminRole = await Role.findOne({ name: /^admin$/i }).select('_id').lean();
+    const adminUser = await User.findOne({
+      ...(adminRole ? { roleId: adminRole._id } : { email: 'rohang@meeraco.net' }),
+      active: { $ne: false },
+      isHidden: { $ne: true }
+    }).sort({ createdAt: 1 }).lean();
     if (adminUser) resolvedManagerId = adminUser._id.toString();
   }
+
+  const districtList = Array.isArray(cities) && cities.length > 0
+    ? cities
+    : (city ? String(city).split(',').map(s => s.trim()).filter(Boolean) : []);
+  await validateUniqueBranchDistricts(districtList);
 
   const branch = await Branch.create({
     name: name.trim(),
     code: cleanCode,
     address: address || '',
     city: city || '',
+    cities: districtList,
     state: state || '',
+    states: Array.isArray(states) ? states : (state ? String(state).split(',').map(s => s.trim()).filter(Boolean) : []),
+    areas: Array.isArray(areas) ? areas : [],
     gstin: gstin || '',
     phone: phone || '',
     email: email || '',
@@ -309,7 +352,7 @@ export const updateExistingBranch = async (id, data) => {
   if (typeof data.email !== 'undefined') updateData.email = data.email || '';
   if (typeof data.managerId !== 'undefined') {
     let resolvedManagerId = data.managerId || null;
-    if (resolvedManagerId === 'U0' || resolvedManagerId === 'super_admin' || resolvedManagerId === 'admin') {
+    if (!resolvedManagerId || resolvedManagerId === 'U0' || resolvedManagerId === 'super_admin' || resolvedManagerId === 'admin') {
       const adminUser = await User.findOne({ email: 'owner@meeraco.demo' });
       if (adminUser) resolvedManagerId = adminUser._id.toString();
     }
