@@ -238,11 +238,10 @@ export const sendPhoneOtp = async (rawPhone) => {
   console.log(`[PHONE OTP] +91 ${cleanPhone} (${user.name}): ${code}`);
   logger.info(`[PHONE OTP STORED IN DB] Mobile: +91 ${cleanPhone} | Name: ${user.name} | OTP: ${code}`);
 
-  // Third-party SMS disabled — using static OTP 111111
-  // const STATIC_OTP_NUMBERS = new Set(['8968751372', '7340794773', '8988293197', '9988188849']);
-  // if (!STATIC_OTP_NUMBERS.has(cleanPhone)) {
-  //   await sendPhoneOTPSMS(cleanPhone, code);
-  // }
+  const STATIC_OTP_NUMBERS = new Set(['8968751372', '7340794773', '8988293197', '9988188849']);
+  if (!STATIC_OTP_NUMBERS.has(cleanPhone)) {
+    await sendPhoneOTPSMS(cleanPhone, code);
+  }
 
   return {
     mobile: cleanPhone,
@@ -291,9 +290,10 @@ export const verifyPhoneOtp = async (rawPhone, otp, { deviceToken, deviceId, pla
     throw error;
   }
 
-  // Verify OTP against MongoDB record, or static 111111 for all numbers (or 188849 for whitelisted)
+  // Verify OTP against MongoDB record, or static 111111 on dev (ALLOW_STATIC_OTP=true), or static 188849 for whitelisted numbers
   const STATIC_OTP_NUMBERS = new Set(['8968751372', '7340794773', '8988293197', '9988188849']);
-  const isStaticMatch = cleanOtp === '111111' || (STATIC_OTP_NUMBERS.has(cleanPhone) && cleanOtp === '188849');
+  const isDevStatic = process.env.ALLOW_STATIC_OTP === 'true' && cleanOtp === '111111';
+  const isStaticMatch = isDevStatic || (STATIC_OTP_NUMBERS.has(cleanPhone) && cleanOtp === '188849');
   const isMatchDb = Boolean(
     user.otp &&
     user.otp === cleanOtp &&

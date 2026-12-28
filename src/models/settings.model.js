@@ -12,23 +12,36 @@ const generalSettingSchema = new mongoose.Schema({
   defaultGstPct: { type: Number, default: 18 },
   autoCapitalizeNames: { type: Boolean, default: true },
   financialYearStart: { type: String, default: '04-01' },
-  pnbBank: {
-    bankName: { type: String, default: 'PUNJAB NATIONAL BANK' },
-    beneficiaryName: { type: String, default: 'MEERA & COMPANY LIMITED' },
-    accountType: { type: String, default: 'CURRENT ACCOUNT' },
-    accountNo: { type: String, default: '0765002100434556' },
-    branch: { type: String, default: 'BHARAT NAGAR CHOWK' },
-    city: { type: String, default: 'LUDHIANA, PUNJAB' },
-    ifsc: { type: String, default: 'PUNB0076500' }
-  },
-  hdfcBank: {
-    bankName: { type: String, default: 'HDFC BANK' },
-    beneficiaryName: { type: String, default: 'MEERA & COMPANY LIMITED' },
-    accountType: { type: String, default: 'CURRENT ACCOUNT' },
-    accountNo: { type: String, default: '50200124122981' },
-    branch: { type: String, default: 'ANSAL PLAZA, FEROZEPUR ROAD' },
-    city: { type: String, default: 'LUDHIANA, PUNJAB' },
-    ifsc: { type: String, default: 'HDFC0001380' }
+  bankAccounts: {
+    type: [{
+      bankName: { type: String, default: '' },
+      beneficiaryName: { type: String, default: '' },
+      accountType: { type: String, default: '' },
+      accountNo: { type: String, default: '' },
+      branch: { type: String, default: '' },
+      city: { type: String, default: '' },
+      ifsc: { type: String, default: '' }
+    }],
+    default: [
+      {
+        bankName: 'PUNJAB NATIONAL BANK',
+        beneficiaryName: 'MEERA & COMPANY LIMITED',
+        accountType: 'CURRENT ACCOUNT',
+        accountNo: '0765002100434556',
+        branch: 'BHARAT NAGAR CHOWK',
+        city: 'LUDHIANA, PUNJAB',
+        ifsc: 'PUNB0076500'
+      },
+      {
+        bankName: 'HDFC BANK',
+        beneficiaryName: 'MEERA & COMPANY LIMITED',
+        accountType: 'CURRENT ACCOUNT',
+        accountNo: '50200124122981',
+        branch: 'ANSAL PLAZA, FEROZEPUR ROAD',
+        city: 'LUDHIANA, PUNJAB',
+        ifsc: 'HDFC0001380'
+      }
+    ]
   }
 }, {
   timestamps: true
