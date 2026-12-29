@@ -1447,10 +1447,19 @@ export const updateQuotationStatus = async (id, { status, reason, leadId = null 
           actorName: userName
         });
       } else if (status === 'Rejected') {
+        let roleNameStr = user?.roleId?.name || user?.role || '';
+        if (!roleNameStr && user?.roleId) {
+          const rDoc = await Role.findById(user.roleId).select('name').lean();
+          roleNameStr = rDoc?.name || '';
+        }
+        const rawRole = String(roleNameStr).toLowerCase();
+        const rejectorRole = rawRole.includes('admin')
+          ? 'Admin'
+          : (rawRole.includes('executive') ? 'Executive' : 'Manager');
         await recordActivity({
           leadId: lead._id,
           type: 'QUOTATION',
-          title: 'Quotation Rejected by Manager',
+          title: `Quotation Rejected by ${rejectorRole}`,
           description: `Quotation ${quote.quoteNumber} rejected by ${userName}: ${reason || 'Changes requested'}`,
           user
         });

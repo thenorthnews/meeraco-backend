@@ -80,6 +80,13 @@ export const updateBranch = async (req, res) => {
   } catch (error) {
     if (error.statusCode === 400) return badRequest(res, error.message);
     if (error.statusCode === 404) return notFound(res, error.message);
+    if (error.statusCode && error.statusCode < 500) {
+      return res.status(error.statusCode).json({
+        success: false,
+        statusCode: error.statusCode,
+        message: error.message
+      });
+    }
     return serverError(res, 'Failed to update branch', error);
   }
 };

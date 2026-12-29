@@ -345,8 +345,18 @@ export const updateExistingBranch = async (id, data) => {
     updateData.code = cleanCode;
   }
   if (typeof data.address !== 'undefined') updateData.address = data.address || '';
-  if (data.city) updateData.city = data.city.trim();
-  if (data.state) updateData.state = data.state.trim();
+  if (data.city || Array.isArray(data.cities)) {
+    const districtList = Array.isArray(data.cities) && data.cities.length > 0
+      ? data.cities
+      : (data.city ? String(data.city).split(',').map(s => s.trim()).filter(Boolean) : []);
+    await validateUniqueBranchDistricts(districtList, id);
+    if (data.city) updateData.city = data.city.trim();
+    updateData.cities = districtList;
+  }
+  if (data.state) {
+    updateData.state = data.state.trim();
+    updateData.states = Array.isArray(data.states) ? data.states : String(data.state).split(',').map(s => s.trim()).filter(Boolean);
+  }
   if (typeof data.gstin !== 'undefined') updateData.gstin = data.gstin || '';
   if (typeof data.phone !== 'undefined') updateData.phone = data.phone || '';
   if (typeof data.email !== 'undefined') updateData.email = data.email || '';
