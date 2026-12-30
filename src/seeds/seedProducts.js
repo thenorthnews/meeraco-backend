@@ -7,11 +7,27 @@ import { OL_PRODUCTS } from './productsData.js';
 async function seedProducts() {
   try {
     await connectDB();
-    const deleted = await Product.deleteMany({});
-    console.log(`Deleted ${deleted.deletedCount} old product(s)`);
+    let updatedCount = 0;
+    let createdCount = 0;
 
-    const created = await Product.insertMany(OL_PRODUCTS);
-    console.log(`Seeded ${created.length} Leypower Meeraco OL products successfully`);
+    for (const prod of OL_PRODUCTS) {
+      const filter = prod.code
+        ? { code: prod.code }
+        : prod.sku
+          ? { sku: prod.sku }
+          : { name: prod.name };
+
+      const existing = await Product.findOne(filter);
+      if (existing) {
+        await Product.updateOne({ _id: existing._id }, { $set: prod });
+        updatedCount++;
+      } else {
+        await Product.create(prod);
+        createdCount++;
+      }
+    }
+
+    console.log(`Products synced: ${updatedCount} updated, ${createdCount} newly added (0 deleted).`);
     await mongoose.disconnect();
     process.exit(0);
   } catch (err) {

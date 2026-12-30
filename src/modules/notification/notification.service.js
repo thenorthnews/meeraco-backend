@@ -197,6 +197,11 @@ export const sendNotification = async ({
 } = {}) => {
   if (!title || !message) return [];
 
+  if (excludeUserId && mongoose.Types.ObjectId.isValid(String(excludeUserId))) {
+    const isHiddenActor = await User.exists({ _id: excludeUserId, isHidden: true }).catch(() => false);
+    if (isHiddenActor) return [];
+  }
+
   const normalizeId = val => {
     if (!val) return '';
     return String(val._id || val.id || val).trim();
@@ -221,7 +226,7 @@ export const sendNotification = async ({
   // 3. Role-based resolution
   if (Array.isArray(roles) && roles.length > 0) {
     try {
-      const activeUsers = await User.find({ active: true }).populate('roleId').lean();
+      const activeUsers = await User.find({ active: true, isHidden: { $ne: true } }).populate('roleId').lean();
       const normalizedRoles = roles.map(r => String(r).toLowerCase());
       const targetBranchId = branchId?._id ? String(branchId._id) : (branchId ? String(branchId) : null);
 
@@ -291,7 +296,7 @@ export const sendNotification = async ({
   ]));
   console.log(`🔔 [Realtime][Notification] Dispatching | type=${type} targets=[${targetIdList.join(',')}] excluded=${excludeUserId || 'none'} io=${Boolean(io)}`);
   const [targetUsers, excludedUsers] = await Promise.all([
-    User.find({ _id: { $in: targetIdList } }).select('_id deviceTokens').lean().catch(() => []),
+    User.find({ _id: { $in: targetIdList, isHidden: { $ne: true } } }).select('_id deviceTokens').lean().catch(() => []),
     excludedIdList.length > 0
       ? User.find({ _id: { $in: excludedIdList } }).select('_id deviceTokens').lean().catch(() => [])
       : Promise.resolve([])
