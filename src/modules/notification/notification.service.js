@@ -330,7 +330,8 @@ export const sendNotification = async ({
   );
 
   // Create notifications & emit socket events in parallel
-  const sendPromises = targetIdList.map(async (targetUid) => {
+  const visibleTargetIds = targetUsers.map(u => String(u._id));
+  const sendPromises = visibleTargetIds.map(async (targetUid) => {
     try {
       const entityIdStr = entityId ? entityId.toString() : null;
       if (entityIdStr) {
